@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ICTU Admission Chatbot — Demo Kiến trúc Phần mềm (4+1 Views)</title>
+  <style>
+    :root {
+      --navy: #0f294a;
+      --blue: #1d5fa7;
+      --sky: #e8f1fb;
+      --teal: #0f766e;
+      --green: #15803d;
+      --red: #b91c1c;
+      --amber: #b45309;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: linear-gradient(135deg, var(--navy), #1e3a6d);
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 2px 10px rgba(15,41,74,0.2);
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.2px; }
+    .brand p { font-size: 12px; color: #cbd5e1; }
+    .live-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.22);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill.hot { background: #dc2626; border-color: #fca5a5; }
+    .pill.ok { background: rgba(21,128,61,0.35); border-color: #86efac; }
+
+    nav.tabs {
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+    }
+    nav.tabs button {
+      border: none;
+      background: transparent;
+      padding: 13px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    nav.tabs button.active {
+      color: var(--blue);
+      border-bottom-color: var(--blue);
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge-red { background: #fee2e2; color: var(--red); }
+    .badge-green { background: #dcfce7; color: var(--green); }
+    .badge-blue { background: #dbeafe; color: var(--blue); }
+    .badge-amber { background: #fef3c7; color: var(--amber); }
+
+    main { max-width: 1320px; margin: 18px auto; padding: 0 18px 36px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px; }
+    .grid-2-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 960px) { .grid-2, .grid-2-eq { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .card h2 {
+      font-size: 15.5px;
+      color: var(--navy);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Chat */
+    .quick-prompts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .quick-btn {
+      background: var(--sky);
+      color: var(--navy);
+      border: 1px solid #bfdbfe;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .quick-btn:hover { background: #dbeafe; }
+    .quick-btn.warn { background: #fff7ed; color: #9a3412; border-color: #fed7aa; }
+
+    .chat-box {
+      height: 440px;
+      overflow-y: auto;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .msg { max-width: 88%; padding: 10px 13px; border-radius: 12px; font-size: 13.5px; }
+    .msg.student { align-self: flex-end; background: var(--blue); color: #fff; border-bottom-right-radius: 3px; }
+    .msg.bot { align-self: flex-start; background: #fff; border: 1px solid #cbd5e1; border-bottom-left-radius: 3px; }
+    .msg.agent { align-self: flex-start; background: #ecfdf5; border: 1px solid #6ee7b7; border-bottom-left-radius: 3px; }
+    .msg-meta { font-size: 11px; opacity: 0.85; margin-bottom: 5px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .msg-body { white-space: pre-wrap; }
+
+    .citations { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .cite-card {
+      background: #f0f9ff;
+      border: 1px solid #7dd3fc;
+      color: #0c4a6e;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .cite-card:hover { background: #e0f2fe; }
+
+    .chat-input-row { display: flex; gap: 8px; }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: inherit;
+    }
+    .btn {
+      padding: 9px 15px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-primary:hover { background: #174c87; }
+    .btn-success { background: var(--green); color: #fff; }
+    .btn-danger { background: var(--red); color: #fff; }
+    .btn-amber { background: var(--amber); color: #fff; }
+    .btn-outline { background: #fff; color: var(--navy); border: 1px solid var(--border); }
+
+    /* Live Trace */
+    .trace-list { display: flex; flex-direction: column; gap: 8px; }
+    .trace-item {
+      padding: 9px 11px;
+      border-radius: 8px;
+      border-left: 4px solid var(--blue);
+      background: #f8fafc;
+      font-size: 12.5px;
+    }
+    .trace-item.hit { border-left-color: var(--green); background: #f0fdf4; }
+    .trace-item.miss { border-left-color: var(--amber); background: #fffbeb; }
+    .trace-item.warn, .trace-item.handover { border-left-color: var(--red); background: #fef2f2; }
+    .trace-step { font-weight: 700; color: var(--navy); margin-right: 6px; }
+
+    /* Tickets */
+    .ticket-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px;
+      margin-bottom: 12px;
+      background: #fff;
+    }
+    .ticket-card.pending { border-left: 5px solid var(--red); }
+    .ticket-card.assigned { border-left: 5px solid var(--green); }
+    .race-box {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px dashed #94a3b8;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .race-win { background: #dcfce7; border: 1px solid #4ade80; padding: 8px; border-radius: 8px; font-size: 12.5px; }
+    .race-lose { background: #fee2e2; border: 1px solid #f87171; padding: 8px; border-radius: 8px; font-size: 12.5px; }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 9px; text-align: left; vertical-align: top; }
+    th { background: #f8fafc; color: var(--navy); font-weight: 700; }
+
+    /* Monitor KPIs & Pods */
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
+    @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi .label { font-size: 12px; color: var(--muted); }
+    .kpi .val { font-size: 22px; font-weight: 800; color: var(--navy); margin-top: 3px; }
+    .pod-grid { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+    .pod {
+      padding: 6px 10px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #86efac;
+    }
+    .pod.cms { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
+    .cpu-bar-bg { background: #e2e8f0; border-radius: 999px; height: 14px; overflow: hidden; margin: 8px 0; }
+    .cpu-bar { height: 100%; background: var(--green); transition: width 0.4s ease; }
+    .cpu-bar.high { background: var(--red); }
+
+    /* Modal */
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,0.55);
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: #fff;
+      max-width: 680px;
+      width: 100%;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+    }
+    .alert {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 12px;
+      background: #eff6ff;
+      border: 1px solid #93c5fd;
+      color: #1e3a8a;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    label.field { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>🎓 ICTU Admission Chatbot — Demo Hệ thống Tư vấn Tuyển sinh Tự động</h1>
+      <p>Kiến trúc Vi dịch vụ &amp; Phân tầng 3 lớp (Presentation → Business Logic → Data Access) | Đầy đủ UC-01 → UC-05</p>
+    </div>
+    <div class="live-pills">
+      <span class="pill" id="pill-pods">RAG Pods: 3 | CMS: 2</span>
+      <span class="pill ok" id="pill-cache">Cache Hit: 0%</span>
+      <span class="pill" id="pill-p95">P95: -- ms</span>
+      <span class="pill" id="pill-thresh">Ngưỡng tin cậy: 0,6</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="active" data-tab="student">🎓 Cổng Thí sinh (UC-01 &amp; UC-03)</button>
+    <button data-tab="agent">👩‍💼 Dashboard Tư vấn viên (UC-02) <span class="badge badge-red" id="badge-pending">0</span></button>
+    <button data-tab="cms">📚 Quản trị Tri thức CMS (UC-04)</button>
+    <button data-tab="monitor">📊 Giám sát &amp; Mở rộng HPA (UC-05)</button>
+  </nav>
+
+  <main>
+    <!-- TAB 1: STUDENT CHAT WIDGET -->
+    <section id="tab-student" class="panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>
+            <span>💬 Chatbot Tư vấn Tuyển sinh ICTU</span>
+            <span class="badge badge-blue" id="session-label">Phiên: --</span>
+          </h2>
+          <div class="quick-prompts">
+            <button class="quick-btn" onclick="askSample('Điểm chuẩn ngành CNTT năm 2025 là bao nhiêu?')">📊 Điểm chuẩn CNTT 2025</button>
+            <button class="quick-btn" onclick="askSample('Học phí theo tín chỉ ngành CNTT là bao nhiêu?')">💰 Học phí (thử bấm 2 lần xem Cache Hit!)</button>
+            <button class="quick-btn" onclick="askSample('Chứng chỉ IELTS 6,5 được quy đổi thành mấy điểm?')">🌐 Quy đổi IELTS 6,5</button>
+            <button class="quick-btn" onclick="askSample('Hồ sơ nhập học tân sinh viên cần những giấy tờ gì?')">📁 Hồ sơ nhập học</button>
+            <button class="quick-btn warn" onclick="askSample('Em bị mất học bạ gốc THPT thì trường có cho nợ hồ sơ không?')">🤝 Câu khó → Auto Handover</button>
+            <button class="quick-btn warn" onclick="askSample('Cho em gặp tư vấn viên trực tiếp')">👩‍💼 Yêu cầu gặp Tư vấn viên</button>
+          </div>
+          <div class="chat-box" id="chat-box">
+            <div class="msg bot">
+              <div class="msg-meta"><strong>Chatbot ICTU</strong> <span class="badge badge-blue">Sẵn sàng</span></div>
+              <div class="msg-body">Xin chào thí sinh! Mình là Trợ lý Tuyển sinh chính thức của ICTU.
+Mọi câu trả lời đều trích xuất từ văn bản tuyển sinh phê duyệt kèm nguồn dẫn PDF. Nếu câu hỏi ngoài tài liệu (điểm tin cậy &lt; 0,6), mình sẽ tự động chuyển bạn sang Tư vấn viên!</div>
+            </div>
+          </div>
+          <div class="chat-input-row">
+            <input type="text" id="chat-input" placeholder="Nhập câu hỏi tuyển sinh ICTU..." onkeydown="if(event.key==='Enter') sendChat()" />
+            <button class="btn btn-primary" onclick="sendChat()">Gửi câu hỏi</button>
+            <button class="btn btn-outline" onclick="newSession()">Phiên mới</button>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:16px;">
+          <div class="card">
+            <h2>
+              <span>🔍 Luồng chạy thực tế (Sequence Hình 11.1)</span>
+              <span class="badge badge-blue" id="trace-branch">Chờ câu hỏi</span>
+            </h2>
+            <div class="trace-list" id="trace-list">
+              <div class="trace-item">Bấm một câu hỏi mẫu bên trái để quan sát luồng chạy từng bước (Cache Hit / RAG ≥ 0,6 / Handover &lt; 0,6).</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>⚙️ Cấu hình ngoài — Defer Binding (không sửa code)</h2>
+            <p style="font-size:12.5px; color:var(--muted); margin-bottom:10px;">
+              Thay đổi trực tiếp ngưỡng điểm tin cậy (mặc định <strong>0,6</strong>) giống biến môi trường <code>.env</code> trong báo cáo Mục 8.4:
+            </p>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <input type="range" id="thresh-slider" min="0.3" max="0.9" step="0.05" value="0.6" oninput="document.getElementById('thresh-val').textContent=this.value.replace('.', ',')" style="flex:1;" />
+              <strong id="thresh-val" style="min-width:34px;">0,6</strong>
+              <button class="btn btn-primary" onclick="saveThreshold()">Áp dụng</button>
+            </div>
+            <div id="config-llm-mode" style="font-size:12px; color:var(--teal); margin-top:8px; font-weight:600;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: HANDOVER AGENT DASHBOARD -->
+    <section id="tab-agent" class="panel">
+      <div class="card">
+        <h2>
+          <span>👩‍💼 Dashboard Tư vấn viên Tuyển sinh — Tiếp nhận ca &amp; Chống tranh chấp (UC-02)</span>
+          <button class="btn btn-outline" onclick="loadTickets()">🔄 Tải lại danh sách</button>
+        </h2>
+        <div class="alert">
+          <strong>Cách demo chống tranh chấp nhận trùng ca (Mục 9.3.1):</strong> Khi có ca ở trạng thái <strong>Chờ nhận</strong>, bấm nút <strong>"⚡ Giả lập 2 TVV bấm Nhận ca cùng lúc"</strong> để gửi 2 yêu cầu song song vào cùng 1 mili-giây → Hệ thống dùng <strong>Khóa tạm thời Redis + Giao dịch DB</strong> đảm bảo duy nhất 1 người thắng (<strong>200 OK</strong>) và người còn lại nhận <strong>HTTP 409 Conflict</strong>.
+        </div>
+        <div id="tickets-container"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KNOWLEDGE CMS -->
+    <section id="tab-cms" class="panel">
+      <div class="grid-2-eq">
+        <div class="card">
+          <h2>
+            <span>📤 Cập nhật Văn bản Tuyển sinh mới (0 giây gián đoạn)</span>
+            <span class="badge badge-green" id="cms-index-ver">Chỉ mục: v1</span>
+          </h2>
+          <div class="alert">
+            <strong>Kịch bản demo UC-04 / QAS-03:</strong> Bấm nút màu cam bên dưới để ban hành quyết định học phí mới (520.000đ/tín chỉ) → Hệ thống cập nhật Qdrant chạy ngầm và tự xóa Redis Cache nhóm <code>hoc_phi</code> → Quay lại Tab 1 hỏi lại câu học phí sẽ nhận ngay thông tin MỚI mà không sửa dòng code nào!
+          </div>
+          <button class="btn btn-amber" style="width:100%; margin-bottom:14px;" onclick="demoPublishTuition2026()">
+            ⚡ Demo nhanh: Ban hành QĐ Học phí CNTT mới 2026 (520.000 đ/tín chỉ)
+          </button>
+
+          <div class="form-grid">
+            <div>
+              <label class="field">Số hiệu văn bản</label>
+              <input type="text" id="cms-code" placeholder="VD: QD-999/QĐ-ĐHCNTT&TT" />
+            </div>
+            <div>
+              <label class="field">Nhóm tri thức (xóa Cache theo nhóm)</label>
+              <select id="cms-cat">
+                <option value="hoc_phi">Học phí (hoc_phi)</option>
+                <option value="diem_chuan">Điểm chuẩn (diem_chuan)</option>
+                <option value="xet_tuyen">Phương thức xét tuyển (xet_tuyen)</option>
+                <option value="nhap_hoc">Thủ tục nhập học (nhap_hoc)</option>
+                <option value="hoc_bong">Học bổng &amp; KTX (hoc_bong)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field">Tiêu đề văn bản PDF</label>
+              <input type="text" id="cms-title" placeholder="VD: Quyết định điều chỉnh học phí 2026" />
+            </div>
+            <div>
+              <label class="field">Điều khoản / Trang</label>
+              <input type="text" id="cms-article" value="Điều 1 — Nội dung cập nhật" />
+            </div>
+          </div>
+          <label class="field">Nội dung quy định tuyển sinh</label>
+          <textarea id="cms-content" rows="4" placeholder="Nhập nội dung chính thức..."></textarea>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+            <label style="font-size:12.5px;"><input type="checkbox" id="cms-replace" checked /> Vô hiệu hóa văn bản cũ cùng nhóm</label>
+            <button class="btn btn-primary" onclick="publishCustomDoc()">Lưu &amp; Tái lập chỉ mục ngầm</button>
+          </div>
+          <div id="cms-result" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>📚 Kho Văn bản Tuyển sinh ICTU (PostgreSQL + Qdrant + Kho tệp PDF)</h2>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã / Tiêu đề</th>
+                  <th>Nhóm &amp; Năm</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="cms-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MONITORING & HPA -->
+    <section id="tab-monitor" class="panel">
+      <div class="kpi-grid">
+        <div class="kpi"><div class="label">Tổng truy vấn</div><div class="val" id="m-total">0</div></div>
+        <div class="kpi"><div class="label">Tỷ lệ trúng Cache Redis</div><div class="val" id="m-hit" style="color:var(--green);">0%</div></div>
+        <div class="kpi"><div class="label">Độ trễ P50 / P95</div><div class="val" id="m-lat" style="font-size:18px;">--</div></div>
+        <div class="kpi"><div class="label">Ca chuyển Tư vấn viên</div><div class="val" id="m-handover" style="color:var(--amber);">0</div></div>
+        <div class="kpi"><div class="label">Chặn nhận trùng (409)</div><div class="val" id="m-409" style="color:var(--red);">0</div></div>
+      </div>
+
+      <div class="grid-2-eq">
+        <div class="card">
+          <h2>
+            <span>🚀 Mô phỏng Kubernetes HPA (UC-05 / QAS-04)</span>
+            <span class="badge badge-blue" id="m-hpa-status">Ổn định</span>
+          </h2>
+          <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <button class="btn btn-danger" onclick="simPeak(5000)">🔥 Mô phỏng cao điểm 5.000 thí sinh (CPU ≥ 80%)</button>
+            <button class="btn btn-outline" onclick="simPeak(120)">↩️ Về tải bình thường (120 thí sinh)</button>
+          </div>
+          <div style="font-size:13px;">
+            Người dùng đồng thời: <strong id="m-users">120</strong> | CPU cụm RAG: <strong id="m-cpu">24%</strong> (ngưỡng kích hoạt HPA: <strong>80%</strong>)
+          </div>
+          <div class="cpu-bar-bg"><div class="cpu-bar" id="m-cpu-bar" style="width:24%;"></div></div>
+
+          <div style="margin-top:12px;">
+            <strong style="font-size:13px;">Cụm RAG Engine Pods (Tự mở rộng độc lập 3 → 15 Pods):</strong>
+            <div class="pod-grid" id="rag-pod-grid"></div>
+          </div>
+          <div style="margin-top:12px;">
+            <strong style="font-size:13px;">Cụm Knowledge CMS Pods (Luôn giữ nguyên 2 Pods — ưu điểm Microservices):</strong>
+            <div class="pod-grid" id="cms-pod-grid"></div>
+          </div>
+
+          <div style="margin-top:14px;">
+            <strong style="font-size:13px;">Sự kiện HPA gần nhất:</strong>
+            <ul id="hpa-events" style="margin-top:6px; padding-left:18px; font-size:12.5px; color:var(--muted);"></ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>📋 Nhật ký Kiểm toán tập trung (Audit Log — RabbitMQ → PostgreSQL)</span>
+            <button class="btn btn-outline" onclick="loadMonitor()">🔄 Làm mới</button>
+          </h2>
+          <div style="max-height:430px; overflow-y:auto;">
+            <table>
+              <thead>
+                <tr><th>Giờ</th><th>Sự kiện</th><th>Chi tiết</th><th>Mã</th></tr>
+              </thead>
+              <tbody id="audit-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL XEM NGUỒN PDF GỐC (UC-03) -->
+  <div class="modal-bg" id="doc-modal" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 id="modal-title" style="color:var(--navy); font-size:16px;">Văn bản nguồn PDF</h3>
+        <button class="btn btn-outline" onclick="closeModal()">Đóng</button>
+      </div>
+      <div id="modal-meta" style="font-size:12.5px; color:var(--blue); margin-bottom:10px; font-weight:600;"></div>
+      <div id="modal-content" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:14px; font-size:13.5px; white-space:pre-wrap;"></div>
+    </div>
+  </div>
+
+
+  <script>
+  /* =========================================================================
+     STANDALONE IN-BROWSER ENGINE (1-FILE DEMO — KHÔNG CẦN CÀI PYTHON/SERVER)
+     Mô phỏng đầy đủ 3 tầng: Presentation -> Business Logic -> Data Access
+     ========================================================================= */
+  (function() {
+    const nowTime = () => new Date().toTimeString().slice(0, 8);
+    const nowFull = () => {
+      const d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0") + " " + nowTime();
+    };
+    const stripVN = (s) => (s || "").toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
+      .replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+
+    const state = {
+      confidenceThreshold: 0.6,
+      indexVersion: 1,
+      nextDocId: 7,
+      nextTicketId: 1,
+      nextMsgId: 1,
+      documents: [
+        {
+          id: 1, doc_code: "QD-456/QĐ-ĐHCNTT&TT",
+          title: "Thông báo Điểm chuẩn trúng tuyển Đại học chính quy năm 2025",
+          category: "diem_chuan", year: 2025,
+          article: "Điều 1 — Bảng điểm chuẩn theo phương thức thi THPT", page_num: 2, is_active: 1,
+          content: "Điểm chuẩn trúng tuyển năm 2025 theo kết quả thi Tốt nghiệp THPT tại ICTU: Ngành Công nghệ Thông tin (CNTT): 23,50 điểm; Ngành Kỹ thuật Phần mềm (KTPM): 23,25 điểm; Ngành Trí tuệ Nhân tạo & Khoa học Dữ liệu (AI): 23,75 điểm; Ngành An toàn Thông tin (ATTT): 22,50 điểm; Ngành Khoa học Máy tính (KHMT): 22,25 điểm; Ngành Truyền thông Đa phương tiện (TTĐPT): 22,00 điểm; Ngành Hệ thống Thông tin và Mạng máy tính: 21,00 điểm. Các tổ hợp xét tuyển chính gồm A00 (Toán, Lý, Hóa), A01 (Toán, Lý, Anh), D01 (Toán, Văn, Anh), C01."
+        },
+        {
+          id: 2, doc_code: "QD-128/QĐ-ĐHCNTT&TT",
+          title: "Quyết định Quy định mức thu Học phí năm học 2025–2026",
+          category: "hoc_phi", year: 2026,
+          article: "Điều 2 — Định mức học phí theo tín chỉ", page_num: 3, is_active: 1,
+          content: "Định mức học phí đại học chính quy tại ICTU năm học 2025–2026 áp dụng theo số tín chỉ đăng ký: Khối ngành Công nghệ Thông tin, Kỹ thuật Phần mềm, Khoa học Máy tính, An toàn Thông tin, Trí tuệ Nhân tạo: 485.000 đồng/tín chỉ (tương đương khoảng 16,5 triệu đồng/năm học với trung bình 34 tín chỉ). Khối ngành Kinh tế số, Thương mại điện tử, Truyền thông đa phương tiện: 435.000 đồng/tín chỉ (tương đương khoảng 14,8 triệu đồng/năm học). Sinh viên đóng học phí theo từng học kỳ qua cổng thanh toán trực tuyến của Nhà trường."
+        },
+        {
+          id: 3, doc_code: "DA-2026/ĐA-ĐHCNTT&TT",
+          title: "Đề án Tuyển sinh Đại học chính quy ICTU năm 2026",
+          category: "xet_tuyen", year: 2026,
+          article: "Mục 2.1 — 4 Phương thức xét tuyển chính quy", page_num: 5, is_active: 1,
+          content: "Năm 2026, Trường Đại học Công nghệ Thông tin và Truyền thông (ICTU) tuyển sinh theo 4 phương thức: (1) Xét kết quả kỳ thi Tốt nghiệp THPT theo các tổ hợp môn (A00, A01, D01, C01...); (2) Xét học bạ THPT dựa trên điểm trung bình cả năm lớp 12 hoặc 3 học kỳ (ngưỡng nhận hồ sơ từ 18,0 điểm trở lên); (3) Xét tuyển thẳng và ưu tiên xét tuyển theo Quy chế của Bộ Giáo dục và Đào tạo; (4) Xét tuyển kết hợp học bạ THPT với chứng chỉ ngoại ngữ quốc tế (IELTS, TOEFL, JLPT, HSK) hoặc điểm thi Đánh giá năng lực (ĐHQGHN, ĐHBK Hà Nội)."
+        },
+        {
+          id: 4, doc_code: "DA-2026/ĐA-ĐHCNTT&TT",
+          title: "Đề án Tuyển sinh Đại học chính quy ICTU năm 2026",
+          category: "xet_tuyen", year: 2026,
+          article: "Mục 2.4 — Bảng quy đổi chứng chỉ ngoại ngữ quốc tế (IELTS)", page_num: 8, is_active: 1,
+          content: "Quy đổi điểm chứng chỉ tiếng Anh quốc tế IELTS sang điểm môn Tiếng Anh trong tổ hợp xét tuyển ICTU năm 2026: IELTS 5,0 quy đổi thành 8,5 điểm; IELTS 5,5 quy đổi thành 9,0 điểm; IELTS 6,0 quy đổi thành 9,5 điểm; IELTS từ 6,5 trở lên quy đổi thành 10,0 điểm. Chứng chỉ phải còn thời hạn 2 năm tính đến ngày kết thúc nhận hồ sơ đăng ký xét tuyển."
+        },
+        {
+          id: 5, doc_code: "TB-89/TB-ĐHCNTT&TT",
+          title: "Hướng dẫn Thủ tục xác nhận và Hồ sơ Nhập học Tân sinh viên",
+          category: "nhap_hoc", year: 2026,
+          article: "Mục 1 — Danh mục hồ sơ nhập học bắt buộc", page_num: 1, is_active: 1,
+          content: "Thí sinh trúng tuyển thực hiện xác nhận nhập học trực tuyến trên Cổng tuyển sinh của Bộ GD&ĐT trước khi đến trường làm thủ tục. Hồ sơ nhập học trực tiếp tại ICTU gồm: (1) Giấy báo trúng tuyển (bản chính); (2) Học bạ THPT (bản sao công chứng kèm bản gốc đối chiếu); (3) Giấy chứng nhận tốt nghiệp THPT tạm thời hoặc Bằng tốt nghiệp THPT; (4) Căn cước công dân (bản sao công chứng) và Giấy khai sinh; (5) Giấy tờ minh chứng đối tượng ưu tiên (nếu có)."
+        },
+        {
+          id: 6, doc_code: "QC-210/QC-ĐHCNTT&TT",
+          title: "Quy chế Học bổng khuyến khích học tập và Hỗ trợ sinh viên ICTU",
+          category: "hoc_bong", year: 2026,
+          article: "Điều 5 — Học bổng tân sinh viên & Học bổng doanh nghiệp", page_num: 4, is_active: 1,
+          content: "ICTU dành quỹ học bổng hơn 10 tỷ đồng/năm gồm: Học bổng Thủ khoa đầu vào (miễn 100% học phí học kỳ 1 và thưởng 10 triệu đồng); Học bổng Khuyến khích học tập theo từng học kỳ (mức Khá 100%, Giỏi 110%, Xuất sắc 120% học phí); Học bổng tài trợ từ doanh nghiệp công nghệ (Samsung, FPT Software, Viettel, VNPT) dành cho sinh viên các ngành CNTT, KTPM, AI, ATTT. Ngoài ra, Nhà trường có khu Ký túc xá khang trang với chi phí chỉ từ 250.000 – 450.000 đồng/tháng."
+        }
+      ],
+      cache: new Map(), // key -> { answer, citations, category, confidence }
+      cacheHits: 0,
+      cacheMisses: 0,
+      locks: new Map(), // ticketId -> agentName
+      messagesBySession: {},
+      tickets: [],
+      latencies: [],
+      totalQueries: 0,
+      handoverCount: 0,
+      conflict409Count: 0,
+      simulatedUsers: 120,
+      cpuPercent: 24,
+      ragPods: 3,
+      cmsPods: 2,
+      hpaStatus: "Ổn định (Tải bình thường)",
+      hpaEvents: [{ time: nowTime(), event: "Khởi tạo cụm Kubernetes: RAG Engine = 3 Pods, CMS = 2 Pods, CPU = 24%" }],
+      auditLogs: [{ created_at: nowTime(), event_type: "SYSTEM_INIT", actor: "System", summary: "Khởi chạy thành công bản Demo 1-File ICTU Admission Chatbot (3 tầng độc lập).", status_code: 200 }]
+    };
+
+    function addLog(event_type, actor, summary, status_code = 200) {
+      state.auditLogs.unshift({ created_at: nowTime(), event_type, actor, summary, status_code });
+      if (state.auditLogs.length > 60) state.auditLogs.pop();
+    }
+
+    function pushMessage(sessionId, msg) {
+      if (!state.messagesBySession[sessionId]) state.messagesBySession[sessionId] = [];
+      const full = Object.assign({ id: state.nextMsgId++, created_at: nowTime() }, msg);
+      state.messagesBySession[sessionId].push(full);
+      return full;
+    }
+
+    // Semantic keyword + token scoring (Vietnamese-friendly, handles hard/out-of-policy cases accurately)
+    function searchQdrant(question) {
+      const qn = stripVN(question);
+      // Explicit handover trigger phrases or edge cases outside policy
+      const hardSignals = ["mat hoc ba", "no ho so", "khieu nai", "bao luu", "chuyen truong", "chuyen nganh", "gap tu van", "tu van vien", "con nguoi", "hoc lai"];
+      if (hardSignals.some(h => qn.includes(h))) {
+        return { doc: null, score: 0.38, reason: "Tình huống ngoại lệ / yêu cầu gặp tư vấn viên (ngoài phạm vi quy chế chuẩn)" };
+      }
+
+      const activeDocs = state.documents.filter(d => d.is_active === 1);
+      const topicBoost = [
+        { cat: "hoc_phi", kws: ["hoc phi", "tin chi", "dong tien", "bao nhieu tien", "muc thu"] },
+        { cat: "diem_chuan", kws: ["diem chuan", "trung tuyen", "diem thi", "to hop", "a00", "a01", "d01", "cntt", "ktpm", "tri tue nhan tao"] },
+        { cat: "xet_tuyen", kws: ["ielts", "quy doi", "chung chi", "phuong thuc", "xet tuyen", "hoc ba", "danh gia nang luc"] },
+        { cat: "nhap_hoc", kws: ["ho so", "nhap hoc", "giay bao", "xac nhan", "thu tuc"] },
+        { cat: "hoc_bong", kws: ["hoc bong", "ky tuc xa", "ktx", "thu khoa", "mien giam"] },
+      ];
+
+      const qTokens = new Set(qn.split(" ").filter(w => w.length >= 2));
+      let bestDoc = null, bestScore = 0;
+
+      for (const doc of activeDocs) {
+        const dText = stripVN(doc.title + " " + doc.article + " " + doc.content);
+        let score = 0;
+
+        // Specific boost for IELTS vs general xet_tuyen
+        if (qn.includes("ielts") && dText.includes("ielts")) score += 0.55;
+        if (qn.includes("phuong thuc") && dText.includes("4 phuong thuc")) score += 0.50;
+
+        // Category keyword match
+        for (const tb of topicBoost) {
+          if (doc.category === tb.cat) {
+            for (const kw of tb.kws) {
+              if (qn.includes(kw)) score += 0.32;
+            }
+          }
+        }
+
+        // Token overlap
+        let hits = 0;
+        for (const t of qTokens) {
+          if (dText.includes(t)) hits++;
+        }
+        if (qTokens.size > 0) score += (hits / qTokens.size) * 0.45;
+        score = Math.min(0.98, Number(score.toFixed(2)));
+        if (score > bestScore) {
+          bestScore = score;
+          bestDoc = doc;
+        }
+      }
+      return { doc: bestDoc, score: bestScore, reason: "Điểm tin cậy thấp hơn ngưỡng an toàn" };
+    }
+
+    function handleQuery(body) {
+      const { session_id, student_name, question } = body;
+      state.totalQueries++;
+      pushMessage(session_id, { sender: "student", sender_name: student_name || ("Thí sinh " + session_id), content: question, source: "student" });
+
+      const qKey = stripVN(question);
+      // 1. Check Redis Cache
+      if (state.cache.has(qKey)) {
+        state.cacheHits++;
+        const cached = state.cache.get(qKey);
+        const latency = Math.floor(18 + Math.random() * 24);
+        state.latencies.push(latency);
+        const botMsg = pushMessage(session_id, {
+          sender: "bot", sender_name: "Chatbot ICTU",
+          content: cached.answer, citations: cached.citations,
+          confidence: cached.confidence, source: "cache", latency_ms: latency
+        });
+        addLog("CHAT_CACHE_HIT", session_id, `Trúng Redis Cache (${latency} ms) cho câu hỏi: '${question.slice(0,55)}'`, 200);
+        return {
+          branch: "CACHE_HIT",
+          message: botMsg,
+          trace: [
+            { step: "1", status: "ok", label: "API Gateway (Nginx): Tiếp nhận POST /api/v1/chatbot/query qua HTTPS." },
+            { step: "2", status: "ok", label: `Redis Cache HIT (${latency} ms < 100 ms): Trả ngay câu trả lời đã lưu đệm kèm thẻ trích dẫn PDF!` },
+            { step: "3", status: "ok", label: "RabbitMQ → PostgreSQL: Ghi nhận Nhật ký kiểm toán (Audit Log) bất đồng bộ." }
+          ]
+        };
+      }
+
+      // 2. Cache Miss -> RAG Vector Search
+      state.cacheMisses++;
+      const res = searchQdrant(question);
+      const score = res.score;
+      const thresh = state.confidenceThreshold;
+
+      if (res.doc && score >= thresh) {
+        const latency = Math.floor(420 + Math.random() * 480);
+        state.latencies.push(latency);
+        const doc = res.doc;
+        const answer = `Theo **${doc.title}** (${doc.doc_code}, ${doc.article}, Trang ${doc.page_num}):\n\n${doc.content}\n\n*Lưu ý: Câu trả lời được kiểm duyệt chỉ dựa trên văn bản chính thức ICTU (không tự suy diễn). Bấm thẻ trích dẫn bên dưới để xem nguyên văn.*`;
+        const citations = [{ doc_id: doc.id, doc_code: doc.doc_code, title: doc.title, article: doc.article, page_num: doc.page_num }];
+        state.cache.set(qKey, { answer, citations, category: doc.category, confidence: score });
+
+        const botMsg = pushMessage(session_id, {
+          sender: "bot", sender_name: "Chatbot ICTU",
+          content: answer, citations, confidence: score, source: "rag", latency_ms: latency
+        });
+        addLog("CHAT_RAG_OK", session_id, `RAG trả lời (điểm=${String(score).replace(".",",")}, trích dẫn ${doc.doc_code}, ${latency} ms)`, 200);
+        return {
+          branch: "RAG_ANSWER",
+          message: botMsg,
+          trace: [
+            { step: "1", status: "ok", label: "API Gateway (Nginx): Tiếp nhận yêu cầu & kiểm tra hợp lệ." },
+            { step: "2", status: "warn", label: "Redis Cache MISS: Chưa có sẵn trong bộ nhớ đệm → Chuyển sang RAG Engine." },
+            { step: "3", status: "ok", label: `Qdrant Vector Search (v${state.indexVersion}): Tìm thấy đoạn phù hợp nhất (${doc.doc_code}, năm ${doc.year}).` },
+            { step: "4", status: "ok", label: `Kiểm tra điểm tin cậy: ${String(score).replace(".",",")} ≥ ngưỡng ${String(thresh).replace(".",",")} → Đạt chuẩn an toàn.` },
+            { step: "5", status: "ok", label: `LLM Guardrail (${latency} ms ≤ 2,0s): Sinh câu trả lời chống bịa đặt, gắn trích dẫn & lưu vào Redis Cache.` },
+            { step: "6", status: "ok", label: "RabbitMQ → PostgreSQL: Ghi Nhật ký kiểm toán bất đồng bộ." }
+          ]
+        };
+      } else {
+        // 3. Score < threshold -> Auto Handover
+        const latency = Math.floor(190 + Math.random() * 140);
+        state.latencies.push(latency);
+        state.handoverCount++;
+        const ticket = {
+          id: state.nextTicketId++,
+          session_id,
+          student_name: student_name || ("Thí sinh " + session_id),
+          trigger_reason: `${res.reason} (điểm ${String(score).replace(".",",")} < ngưỡng ${String(thresh).replace(".",",")})`,
+          confidence: score,
+          status: "PENDING",
+          assigned_agent: null,
+          created_at: nowTime(),
+          claimed_at: null
+        };
+        state.tickets.unshift(ticket);
+        const answer = `Câu hỏi này nằm ngoài phạm vi văn bản quy chế chuẩn (điểm tin cậy **${String(score).replace(".",",")} < ngưỡng ${String(thresh).replace(".",",")}**). Để bảo đảm **0% sai lệch**, hệ thống đã tự động mở **Ca hỗ trợ #${ticket.id}** kèm 100% lịch sử hội thoại chuyển tới **Tư vấn viên tuyển sinh ICTU** (vui lòng chuyển sang **Tab 2: Dashboard Tư vấn viên** để xem và nhận ca)!`;
+        const botMsg = pushMessage(session_id, {
+          sender: "bot", sender_name: "Chatbot ICTU",
+          content: answer, citations: [], confidence: score, source: "handover", latency_ms: latency
+        });
+        addLog("HANDOVER_TRIGGERED", session_id, `Mở ca #${ticket.id} (Điểm tin cậy ${String(score).replace(".",",")} < ${String(thresh).replace(".",",")}) cho câu hỏi: '${question.slice(0,55)}'`, 200);
+        return {
+          branch: "HANDOVER",
+          message: botMsg,
+          trace: [
+            { step: "1", status: "ok", label: "API Gateway (Nginx): Tiếp nhận yêu cầu & kiểm tra hợp lệ." },
+            { step: "2", status: "warn", label: "Redis Cache MISS → Chuyển sang RAG Search Engine." },
+            { step: "3", status: "fail", label: `Chấm điểm tin cậy: ${String(score).replace(".",",")} < ngưỡng ${String(thresh).replace(".",",")} → CHẶN AI tự suy đoán!` },
+            { step: "4", status: "ok", label: `Handover Service (≤ 10s): Mở Ca #${ticket.id}, tải 100% lịch sử từ PostgreSQL & đẩy sang Dashboard Tư vấn viên.` }
+          ]
+        };
+      }
+    }
+
+    function claimTicketInternal(ticketId, agentName) {
+      const t = state.tickets.find(x => x.id === ticketId);
+      if (!t) return { status: 404, body: { detail: "Không tìm thấy ca hỗ trợ #" + ticketId } };
+      if (state.locks.has(ticketId) || t.status !== "PENDING") {
+        state.conflict409Count++;
+        const owner = state.locks.get(ticketId) || t.assigned_agent;
+        addLog("HANDOVER_409_CONFLICT", agentName, `Chặn nhận trùng Ca #${ticketId}: Đã được '${owner}' tiếp nhận trước đó`, 409);
+        return {
+          status: 409,
+          body: {
+            detail: `Ca #${ticketId} đã được '${owner}' tiếp nhận trước đó (HTTP 409 Conflict).`,
+            blocked_by: "Lớp 1: Khóa tạm thời Redis + Lớp 2: Giao dịch PostgreSQL (WHERE status='PENDING')"
+          }
+        };
+      }
+      state.locks.set(ticketId, agentName);
+      t.status = "ASSIGNED";
+      t.assigned_agent = agentName;
+      t.claimed_at = nowTime();
+      addLog("HANDOVER_CLAIMED_OK", agentName, `Tiếp nhận Ca #${ticketId} thành công (qua khóa 2 lớp Redis + PostgreSQL)`, 200);
+      return {
+        status: 200,
+        body: { detail: `Tiếp nhận thành công Ca #${ticketId} bởi ${agentName}!` }
+      };
+    }
+
+    function calcPercentiles(arr) {
+      if (!arr.length) return { p50: 0, p95: 0 };
+      const s = [...arr].sort((a,b) => a - b);
+      const p50 = s[Math.floor(0.5 * (s.length - 1))];
+      const p95 = s[Math.floor(0.95 * (s.length - 1))];
+      return { p50, p95 };
+    }
+
+    // Intercept fetch('/api/v1/...')
+    const realFetch = window.fetch ? window.fetch.bind(window) : null;
+    window.fetch = async function(url, opts = {}) {
+      const u = String(url);
+      if (!u.startsWith("/api/v1/")) {
+        return realFetch ? realFetch(url, opts) : new Response("{}", { status: 404 });
+      }
+      const method = (opts.method || "GET").toUpperCase();
+      const body = opts.body ? JSON.parse(opts.body) : {};
+
+      const jsonResp = (data, status = 200) => ({
+        ok: status >= 200 && status < 300,
+        status,
+        json: async () => data
+      });
+
+      if (u === "/api/v1/config" && method === "GET") {
+        return jsonResp({
+          confidence_threshold: state.confidenceThreshold,
+          llm_mode: "Chế độ Demo 1-File (Offline Guardrail — 100% không bịa đặt)"
+        });
+      }
+      if (u === "/api/v1/config/threshold" && method === "POST") {
+        state.confidenceThreshold = Number(body.confidence_threshold);
+        addLog("CONFIG_UPDATED", "Admin", `Đổi động ngưỡng tin cậy thành ${String(state.confidenceThreshold).replace(".",",")} (0 sửa code)`, 200);
+        return jsonResp({ confidence_threshold: state.confidenceThreshold });
+      }
+      if (u === "/api/v1/chatbot/query" && method === "POST") {
+        return jsonResp(handleQuery(body));
+      }
+      if (u.startsWith("/api/v1/chatbot/history/") && method === "GET") {
+        const sid = u.replace("/api/v1/chatbot/history/", "");
+        return jsonResp({ messages: state.messagesBySession[sid] || [] });
+      }
+      if (u.startsWith("/api/v1/documents/") && method === "GET") {
+        const id = Number(u.replace("/api/v1/documents/", ""));
+        const doc = state.documents.find(d => d.id === id) || state.documents[0];
+        return jsonResp(doc);
+      }
+      if (u === "/api/v1/handover/tickets" && method === "GET") {
+        const enriched = state.tickets.map(t => Object.assign({}, t, { messages: state.messagesBySession[t.session_id] || [] }));
+        return jsonResp({ tickets: enriched });
+      }
+      let m = u.match(/^\/api\/v1\/handover\/tickets\/(\d+)\/claim$/);
+      if (m && method === "POST") {
+        const r = claimTicketInternal(Number(m[1]), body.agent_name);
+        return jsonResp(r.body, r.status);
+      }
+      m = u.match(/^\/api\/v1\/handover\/tickets\/(\d+)\/simulate-race$/);
+      if (m && method === "POST") {
+        const tid = Number(m[1]);
+        const r1 = claimTicketInternal(tid, "TVV Nguyễn Thị Lan");
+        const r2 = claimTicketInternal(tid, "TVV Trần Quang Minh");
+        return jsonResp({
+          results: [
+            { agent: "TVV Nguyễn Thị Lan", status_code: r1.status, detail: r1.body.detail, blocked_by: r1.body.blocked_by || "" },
+            { agent: "TVV Trần Quang Minh", status_code: r2.status, detail: r2.body.detail, blocked_by: r2.body.blocked_by || "" }
+          ]
+        });
+      }
+      m = u.match(/^\/api\/v1\/handover\/tickets\/(\d+)\/reply$/);
+      if (m && method === "POST") {
+        const tid = Number(m[1]);
+        const t = state.tickets.find(x => x.id === tid);
+        if (t) {
+          const msg = pushMessage(t.session_id, {
+            sender: "agent", sender_name: body.agent_name,
+            content: body.content, source: "agent", citations: []
+          });
+          addLog("AGENT_REPLY", body.agent_name, `Trả lời trực tiếp thí sinh Ca #${tid}: '${body.content.slice(0,55)}'`, 200);
+          if (typeof window.appendMessage === "function" && window.currentSession === t.session_id) {
+            window.appendMessage(msg);
+          }
+        }
+        return jsonResp({ ok: true });
+      }
+      if (u === "/api/v1/cms/documents" && method === "GET") {
+        return jsonResp({ index_version: state.indexVersion, documents: [...state.documents].sort((a,b) => b.id - a.id) });
+      }
+      if (u === "/api/v1/cms/documents" && method === "POST") {
+        if (body.replace_category) {
+          state.documents.forEach(d => { if (d.category === body.category && d.is_active === 1) d.is_active = 0; });
+        }
+        const newDoc = {
+          id: state.nextDocId++,
+          doc_code: body.doc_code, title: body.title, category: body.category,
+          year: body.year || 2026, article: body.article, page_num: body.page_num || 1,
+          content: body.content, is_active: 1
+        };
+        state.documents.push(newDoc);
+        state.indexVersion++;
+        let cleared = 0;
+        for (const [k, v] of state.cache.entries()) {
+          if (v.category === body.category) { state.cache.delete(k); cleared++; }
+        }
+        addLog("CMS_PUBLISHED", "BA Admin", `Ban hành ${newDoc.doc_code} (0s gián đoạn, chỉ mục v${state.indexVersion}, xóa ${cleared} mục Cache nhóm '${body.category}')`, 200);
+        return jsonResp({ document: newDoc, index_version: state.indexVersion, cleared_cache_entries: cleared, latency_ms: 42 });
+      }
+      m = u.match(/^\/api\/v1\/cms\/documents\/(\d+)\/toggle$/);
+      if (m && method === "POST") {
+        const doc = state.documents.find(d => d.id === Number(m[1]));
+        if (doc) {
+          doc.is_active = doc.is_active ? 0 : 1;
+          state.indexVersion++;
+          for (const [k, v] of state.cache.entries()) {
+            if (v.category === doc.category) state.cache.delete(k);
+          }
+          addLog("CMS_TOGGLED", "BA Admin", `${doc.is_active ? "Kích hoạt" : "Vô hiệu hóa"} văn bản ${doc.doc_code} (chỉ mục v${state.indexVersion})`, 200);
+        }
+        return jsonResp({ ok: true });
+      }
+      if (u === "/api/v1/monitor/metrics" && method === "GET") {
+        const totalCache = state.cacheHits + state.cacheMisses;
+        const hitPct = totalCache ? Math.round((state.cacheHits / totalCache) * 100) : 0;
+        const { p50, p95 } = calcPercentiles(state.latencies);
+        return jsonResp({
+          total_queries: state.totalQueries,
+          cache: { hits: state.cacheHits, misses: state.cacheMisses, hit_rate_pct: hitPct },
+          p50_ms: p50, p95_ms: p95,
+          handover_count: state.handoverCount,
+          conflict_409_count: state.conflict409Count,
+          simulated_users: state.simulatedUsers,
+          cpu_percent: state.cpuPercent,
+          rag_pods: state.ragPods,
+          cms_pods: state.cmsPods,
+          hpa_status: state.hpaStatus,
+          hpa_events: state.hpaEvents
+        });
+      }
+      if (u === "/api/v1/monitor/audit-logs" && method === "GET") {
+        return jsonResp({ logs: state.auditLogs });
+      }
+      if (u === "/api/v1/monitor/simulate-peak" && method === "POST") {
+        const users = Number(body.users || 120);
+        state.simulatedUsers = users;
+        if (users >= 3000) {
+          state.cpuPercent = 89;
+          state.ragPods = 15;
+          state.cmsPods = 2;
+          state.hpaStatus = "HPA ĐÃ KÍCH HOẠT (Scale-out 3 → 15 Pods ≤ 3 phút)";
+          const ev = `Cao điểm ${users.toLocaleString("vi-VN")} thí sinh → CPU đạt 89% (≥ 80%) → K8s HPA tự mở rộng RAG: 3 → 15 Pods (CMS giữ nguyên 2 Pods).`;
+          state.hpaEvents.unshift({ time: nowTime(), event: ev });
+          addLog("HPA_AUTOSCALE", "Kubernetes HPA", ev, 200);
+        } else {
+          state.cpuPercent = 24;
+          state.ragPods = 3;
+          state.cmsPods = 2;
+          state.hpaStatus = "Ổn định (Tải bình thường)";
+          const ev = `Tải giảm về ${users.toLocaleString("vi-VN")} thí sinh → CPU giảm còn 24% → Thu gọn cụm RAG về 3 Pods (tiết kiệm chi phí).`;
+          state.hpaEvents.unshift({ time: nowTime(), event: ev });
+          addLog("HPA_SCALEDOWN", "Kubernetes HPA", ev, 200);
+        }
+        return jsonResp({ ok: true });
+      }
+      return jsonResp({ detail: "Not found" }, 404);
+    };
+  })();
+  </script>
+
+  <script>
+    let currentSession = "SV-" + Math.floor(1000 + Math.random() * 9000); window.currentSession = currentSession;
+    document.getElementById("session-label").textContent = "Phiên: " + currentSession;
+    const raceResultsByTicket = {};
+
+    // Tab switching
+    document.querySelectorAll("nav.tabs button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll("section.panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        document.getElementById("tab-" + tab).classList.add("active");
+        if (tab === "agent") loadTickets();
+        if (tab === "cms") loadCMS();
+        if (tab === "monitor") loadMonitor();
+      });
+    });
+
+    // WebSocket real-time hub
+    function connectWS() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const ws = new WebSocket(`${proto}://${location.host}/ws`);
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === "handover_new" || msg.event === "handover_claimed") {
+          loadTickets();
+          loadMonitor();
+        }
+        if (msg.event === "agent_message" && msg.data.session_id === currentSession) {
+          appendMessage(msg.data.message);
+        }
+      };
+      ws.onclose = () => setTimeout(connectWS, 2500);
+    }
+    // Standalone 1-file mode: real-time updates handled directly in browser
+    window.currentSession = currentSession;
+
+    function formatMarkdown(text) {
+      return text
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*(.*?)\*/g, "<em>$1</em>");
+    }
+
+    window.appendMessage = function appendMessage(m) {
+      const box = document.getElementById("chat-box");
+      const div = document.createElement("div");
+      div.className = "msg " + m.sender;
+
+      let sourceBadge = "";
+      if (m.source === "cache") sourceBadge = `<span class="badge badge-green">⚡ Redis Cache (${m.latency_ms} ms)</span>`;
+      else if (m.source === "rag") sourceBadge = `<span class="badge badge-blue">🧠 RAG + Guardrail (${m.latency_ms} ms | tin cậy ${String(m.confidence).replace('.', ',')})</span>`;
+      else if (m.source === "handover") sourceBadge = `<span class="badge badge-red">🤝 Tự động Handover</span>`;
+      else if (m.source === "agent") sourceBadge = `<span class="badge badge-green">👩‍💼 Tư vấn viên trực tiếp (WebSocket)</span>`;
+
+      let citeHtml = "";
+      if (m.citations && m.citations.length) {
+        citeHtml = '<div class="citations">' + m.citations.map(c =>
+          `<button class="cite-card" onclick="openDocModal(${c.doc_id})">📄 <strong>${c.doc_code}</strong> — ${c.article} (Trang ${c.page_num})</button>`
+        ).join("") + "</div>";
+      }
+
+      div.innerHTML = `
+        <div class="msg-meta"><strong>${m.sender_name}</strong> <span>${m.created_at || ""}</span> ${sourceBadge}</div>
+        <div class="msg-body">${formatMarkdown(m.content)}</div>
+        ${citeHtml}
+      `;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function askSample(q) {
+      document.getElementById("chat-input").value = q;
+      sendChat();
+    }
+
+    async function sendChat() {
+      const input = document.getElementById("chat-input");
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = "";
+      appendMessage({ sender: "student", sender_name: "Thí sinh (" + currentSession + ")", content: q, created_at: new Date().toTimeString().slice(0,8) });
+
+      const resp = await fetch("/api/v1/chatbot/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: currentSession, student_name: "Thí sinh " + currentSession, question: q })
+      });
+      const data = await resp.json();
+      appendMessage(data.message);
+      renderTrace(data);
+      loadMonitor();
+      loadTickets();
+    }
+
+    function renderTrace(data) {
+      const br = document.getElementById("trace-branch");
+      const map = {
+        CACHE_HIT: ["⚡ Cache Hit (<100ms)", "badge-green"],
+        RAG_ANSWER: ["🧠 RAG + Guardrail OK", "badge-blue"],
+        HANDOVER: ["🤝 Auto Handover", "badge-red"]
+      };
+      const [txt, cls] = map[data.branch] || [data.branch, "badge-blue"];
+      br.textContent = txt;
+      br.className = "badge " + cls;
+
+      const list = document.getElementById("trace-list");
+      list.innerHTML = (data.trace || []).map(t =>
+        `<div class="trace-item ${t.status}"><span class="trace-step">Bước ${t.step}:</span>${t.label}</div>`
+      ).join("");
+    }
+
+    function newSession() {
+      currentSession = "SV-" + Math.floor(1000 + Math.random() * 9000); window.currentSession = currentSession;
+      document.getElementById("session-label").textContent = "Phiên: " + currentSession;
+      document.getElementById("chat-box").innerHTML = `
+        <div class="msg bot">
+          <div class="msg-meta"><strong>Chatbot ICTU</strong> <span class="badge badge-blue">Phiên mới</span></div>
+          <div class="msg-body">Đã tạo phiên hội thoại mới (${currentSession}). Mời thí sinh đặt câu hỏi!</div>
+        </div>`;
+    }
+
+    async function openDocModal(docId) {
+      const resp = await fetch("/api/v1/documents/" + docId);
+      const doc = await resp.json();
+      document.getElementById("modal-title").textContent = "📄 " + doc.title;
+      document.getElementById("modal-meta").textContent = `Số hiệu: ${doc.doc_code} | ${doc.article} | Trang ${doc.page_num} | Năm: ${doc.year} (Lưu trữ Kho tệp PDF)`;
+      document.getElementById("modal-content").textContent = doc.content;
+      document.getElementById("doc-modal").classList.add("open");
+    }
+    function closeModal() { document.getElementById("doc-modal").classList.remove("open"); }
+
+    async function saveThreshold() {
+      const v = parseFloat(document.getElementById("thresh-slider").value);
+      const resp = await fetch("/api/v1/config/threshold", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confidence_threshold: v })
+      });
+      const cfg = await resp.json();
+      document.getElementById("pill-thresh").textContent = "Ngưỡng tin cậy: " + String(cfg.confidence_threshold).replace(".", ",");
+      alert("Đã cập nhật ngưỡng điểm tin cậy = " + String(cfg.confidence_threshold).replace(".", ",") + " (không cần sửa code)!");
+    }
+
+    // TAB 2: HANDOVER TICKETS
+    async function loadTickets() {
+      const resp = await fetch("/api/v1/handover/tickets");
+      const data = await resp.json();
+      const tickets = data.tickets || [];
+      const pendingCnt = tickets.filter(t => t.status === "PENDING").length;
+      document.getElementById("badge-pending").textContent = pendingCnt;
+
+      const wrap = document.getElementById("tickets-container");
+      if (!tickets.length) {
+        wrap.innerHTML = `<p style="color:var(--muted); font-size:13.5px;">Chưa có ca chuyển tiếp nào. Hãy quay lại Tab 1 và bấm nút <strong>"🤝 Câu khó → Auto Handover"</strong> để kích hoạt!</p>`;
+        return;
+      }
+
+      wrap.innerHTML = tickets.map(t => {
+        const isPending = t.status === "PENDING";
+        const histHtml = (t.messages || []).map(m =>
+          `<div style="font-size:12px; margin-bottom:4px;"><strong>[${m.created_at}] ${m.sender_name}:</strong> ${m.content.slice(0, 180)}</div>`
+        ).join("");
+
+        let raceHtml = "";
+        if (raceResultsByTicket[t.id]) {
+          raceHtml = '<div class="race-box">' + raceResultsByTicket[t.id].map(r => `
+            <div class="${r.status_code === 200 ? 'race-win' : 'race-lose'}">
+              <strong>${r.agent}</strong> → <strong>HTTP ${r.status_code}</strong><br/>
+              ${r.detail}${r.blocked_by ? `<br/><em>(${r.blocked_by})</em>` : ""}
+            </div>
+          `).join("") + "</div>";
+        }
+
+        const actions = isPending ? `
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+            <button class="btn btn-danger" onclick="simulateRace(${t.id})">⚡ Giả lập 2 TVV bấm Nhận ca cùng lúc (Demo 200 vs 409)</button>
+            <button class="btn btn-success" onclick="claimTicket(${t.id}, 'TVV Nguyễn Thị Lan')">✅ TVV Lan nhận ca</button>
+            <button class="btn btn-primary" onclick="claimTicket(${t.id}, 'TVV Trần Quang Minh')">✅ TVV Minh nhận ca</button>
+          </div>
+        ` : `
+          <div style="margin-top:10px; display:flex; gap:8px;">
+            <input type="text" id="reply-${t.id}" placeholder="Nhập câu trả lời từ ${t.assigned_agent} gửi thẳng về khung chat Thí sinh..." />
+            <button class="btn btn-success" onclick="sendAgentReply(${t.id}, '${t.assigned_agent}')">Gửi qua WebSocket</button>
+            <button class="btn btn-outline" onclick="claimTicket(${t.id}, 'TVV Khác (thử nhận trùng)')">Thử nhận trùng (409)</button>
+          </div>
+        `;
+
+        return `
+          <div class="ticket-card ${isPending ? 'pending' : 'assigned'}">
+            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+              <div>
+                <strong>Ca #${t.id} — ${t.student_name}</strong> (Phiên: <code>${t.session_id}</code>)
+                <div style="font-size:12.5px; color:var(--muted);">Lý do: ${t.trigger_reason} | Lúc ${t.created_at}</div>
+              </div>
+              <div>
+                ${isPending
+                  ? '<span class="badge badge-red">⏳ ĐANG CHỜ NHẬN (PENDING)</span>'
+                  : `<span class="badge badge-green">✅ ĐÃ TIẾP NHẬN: ${t.assigned_agent} (${t.claimed_at})</span>`}
+              </div>
+            </div>
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px; margin-top:8px; max-height:130px; overflow-y:auto;">
+              <div style="font-size:11.5px; font-weight:700; color:var(--blue); margin-bottom:4px;">📜 100% Lịch sử hội thoại đi kèm từ PostgreSQL:</div>
+              ${histHtml}
+            </div>
+            ${actions}
+            ${raceHtml}
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function claimTicket(ticketId, agentName) {
+      const resp = await fetch(`/api/v1/handover/tickets/${ticketId}/claim`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agent_name: agentName })
+      });
+      const data = await resp.json();
+      alert(`HTTP ${resp.status}: ${data.detail}`);
+      loadTickets();
+      loadMonitor();
+    }
+
+    async function simulateRace(ticketId) {
+      const resp = await fetch(`/api/v1/handover/tickets/${ticketId}/simulate-race`, { method: "POST" });
+      const data = await resp.json();
+      raceResultsByTicket[ticketId] = data.results;
+      loadTickets();
+      loadMonitor();
+    }
+
+    async function sendAgentReply(ticketId, agentName) {
+      const inp = document.getElementById("reply-" + ticketId);
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = "";
+      await fetch(`/api/v1/handover/tickets/${ticketId}/reply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agent_name: agentName, content: txt })
+      });
+      alert("Đã gửi phản hồi trực tiếp sang khung chat Thí sinh qua WebSocket! Bạn có thể sang Tab 1 xem ngay.");
+      loadTickets();
+    }
+
+    // TAB 3: KNOWLEDGE CMS
+    async function loadCMS() {
+      const resp = await fetch("/api/v1/cms/documents");
+      const data = await resp.json();
+      document.getElementById("cms-index-ver").textContent = "Chỉ mục Qdrant: v" + data.index_version;
+      document.getElementById("cms-table-body").innerHTML = (data.documents || []).map(d => `
+        <tr>
+          <td><strong>${d.doc_code}</strong><br/>${d.title}<br/><em style="color:var(--muted); font-size:11.5px;">${d.article} (Trang ${d.page_num})</em></td>
+          <td><code>${d.category}</code><br/>Năm ${d.year}</td>
+          <td>${d.is_active ? '<span class="badge badge-green">Đang hiệu lực</span>' : '<span class="badge badge-red">Đã ẩn</span>'}</td>
+          <td><button class="btn btn-outline" style="padding:5px 9px; font-size:12px;" onclick="toggleDoc(${d.id})">${d.is_active ? 'Vô hiệu hóa' : 'Kích hoạt'}</button></td>
+        </tr>
+      `).join("");
+    }
+
+    async function demoPublishTuition2026() {
+      const payload = {
+        doc_code: "QD-568/QĐ-ĐHCNTT&TT-2026",
+        title: "Quyết định Điều chỉnh Học phí Đại học chính quy ICTU năm học 2026–2027 (Bản mới)",
+        category: "hoc_phi",
+        year: 2026,
+        article: "Điều 1 — Định mức học phí mới năm 2026",
+        page_num: 1,
+        content: "Theo Quyết định mới ban hành năm 2026, định mức học phí khối ngành Công nghệ Thông tin, Kỹ thuật Phần mềm, Trí tuệ Nhân tạo tại ICTU được điều chỉnh thành 520.000 đồng/tín chỉ (tương đương khoảng 17,6 triệu đồng/năm học). Sinh viên nhập học sớm trước 15/08/2026 được giảm 5% học phí học kỳ 1.",
+        replace_category: true
+      };
+      const resp = await fetch("/api/v1/cms/documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const res = await resp.json();
+      document.getElementById("cms-result").innerHTML = `
+        <div class="alert" style="background:#dcfce7; border-color:#4ade80; color:#14532d;">
+          ✅ <strong>Đã cập nhật 0 giây gián đoạn!</strong> Chỉ mục Qdrant nâng lên <strong>v${res.index_version}</strong> (xử lý trong ${res.latency_ms} ms), đã tự động xóa <strong>${res.cleared_cache_entries}</strong> mục Cache cũ thuộc nhóm <code>hoc_phi</code>. Hãy sang Tab 1 hỏi lại <em>"Học phí theo tín chỉ"</em> để kiểm chứng!
+        </div>`;
+      loadCMS();
+      loadMonitor();
+    }
+
+    async function publishCustomDoc() {
+      const payload = {
+        doc_code: document.getElementById("cms-code").value.trim() || "QD-MOI/ICTU",
+        title: document.getElementById("cms-title").value.trim() || "Văn bản tuyển sinh mới",
+        category: document.getElementById("cms-cat").value,
+        year: 2026,
+        article: document.getElementById("cms-article").value.trim() || "Điều 1",
+        page_num: 1,
+        content: document.getElementById("cms-content").value.trim(),
+        replace_category: document.getElementById("cms-replace").checked
+      };
+      if (payload.content.length < 10) { alert("Vui lòng nhập nội dung quy định (tối thiểu 10 ký tự)."); return; }
+      const resp = await fetch("/api/v1/cms/documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const res = await resp.json();
+      document.getElementById("cms-result").innerHTML = `<div class="alert" style="background:#dcfce7; border-color:#4ade80; color:#14532d;">✅ Đã ban hành ${res.document.doc_code} — chỉ mục v${res.index_version}, xóa ${res.cleared_cache_entries} mục Cache cũ!</div>`;
+      document.getElementById("cms-content").value = "";
+      loadCMS();
+      loadMonitor();
+    }
+
+    async function toggleDoc(id) {
+      await fetch(`/api/v1/cms/documents/${id}/toggle`, { method: "POST" });
+      loadCMS();
+      loadMonitor();
+    }
+
+    // TAB 4: MONITOR & HPA
+    async function loadMonitor() {
+      const [mResp, lResp] = await Promise.all([
+        fetch("/api/v1/monitor/metrics"),
+        fetch("/api/v1/monitor/audit-logs")
+      ]);
+      const m = await mResp.json();
+      const l = await lResp.json();
+
+      // Header pills
+      const pillPods = document.getElementById("pill-pods");
+      pillPods.textContent = `RAG Pods: ${m.rag_pods} | CMS: ${m.cms_pods}`;
+      pillPods.className = m.rag_pods > 3 ? "pill hot" : "pill";
+      document.getElementById("pill-cache").textContent = `Cache Hit: ${m.cache.hit_rate_pct}%`;
+      document.getElementById("pill-p95").textContent = `P95: ${m.p95_ms} ms`;
+
+      // KPIs
+      document.getElementById("m-total").textContent = m.total_queries;
+      document.getElementById("m-hit").textContent = m.cache.hit_rate_pct + "%";
+      document.getElementById("m-lat").textContent = `${m.p50_ms} / ${m.p95_ms} ms`;
+      document.getElementById("m-handover").textContent = m.handover_count;
+      document.getElementById("m-409").textContent = m.conflict_409_count;
+
+      document.getElementById("m-users").textContent = m.simulated_users.toLocaleString("vi-VN");
+      document.getElementById("m-cpu").textContent = m.cpu_percent + "%";
+      const bar = document.getElementById("m-cpu-bar");
+      bar.style.width = m.cpu_percent + "%";
+      bar.className = "cpu-bar" + (m.cpu_percent >= 80 ? " high" : "");
+
+      const hpaSt = document.getElementById("m-hpa-status");
+      hpaSt.textContent = m.hpa_status;
+      hpaSt.className = "badge " + (m.rag_pods > 3 ? "badge-red" : "badge-green");
+
+      document.getElementById("rag-pod-grid").innerHTML = Array.from({length: m.rag_pods}, (_, i) =>
+        `<span class="pod">rag-pod-${i+1}</span>`
+      ).join("");
+      document.getElementById("cms-pod-grid").innerHTML = Array.from({length: m.cms_pods}, (_, i) =>
+        `<span class="pod cms">cms-pod-${i+1}</span>`
+      ).join("");
+      document.getElementById("hpa-events").innerHTML = (m.hpa_events || []).map(e =>
+        `<li><strong>[${e.time}]</strong> ${e.event}</li>`
+      ).join("");
+
+      document.getElementById("audit-body").innerHTML = (l.logs || []).map(row => `
+        <tr>
+          <td>${row.created_at}</td>
+          <td><code>${row.event_type}</code></td>
+          <td>${row.summary}</td>
+          <td><span class="badge ${row.status_code === 409 ? 'badge-red' : 'badge-green'}">${row.status_code}</span></td>
+        </tr>
+      `).join("");
+    }
+
+    async function simPeak(users) {
+      await fetch("/api/v1/monitor/simulate-peak", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ users })
+      });
+      loadMonitor();
+    }
+
+    async function loadConfig() {
+      const resp = await fetch("/api/v1/config");
+      const cfg = await resp.json();
+      document.getElementById("thresh-slider").value = cfg.confidence_threshold;
+      document.getElementById("thresh-val").textContent = String(cfg.confidence_threshold).replace(".", ",");
+      document.getElementById("pill-thresh").textContent = "Ngưỡng tin cậy: " + String(cfg.confidence_threshold).replace(".", ",");
+      document.getElementById("config-llm-mode").textContent = "🤖 Chế độ AI hiện tại: " + cfg.llm_mode;
+    }
+
+    // Init
+    loadConfig();
+    loadMonitor();
+    loadTickets();
+    loadCMS();
+    (async () => {
+      const params = new URLSearchParams(location.search);
+      const tab = params.get("tab");
+      if (tab) {
+        const b = document.querySelector(`nav.tabs button[data-tab="${tab}"]`);
+        if (b) b.click();
+      }
+      const sid = params.get("session");
+      if (sid) {
+        currentSession = sid;
+        document.getElementById("session-label").textContent = "Phiên: " + sid;
+        const r = await fetch("/api/v1/chatbot/history/" + sid);
+        const d = await r.json();
+        (d.messages || []).forEach(m => appendMessage(m));
+      }
+    })();
+  </script>
+</body>
+</html>
