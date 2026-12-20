@@ -1,0 +1,106 @@
+services:
+  # Microservice 1: Cổng API & Xác thực (Single Entry Point + Web UI + WebSocket)
+  api-gateway:
+    build:
+      context: .
+      dockerfile: services/api_gateway/Dockerfile
+    container_name: ictu-1-api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - RAG_ENGINE_URL=http://rag-engine:8001
+      - LLM_GUARDRAIL_URL=http://llm-guardrail:8002
+      - HANDOVER_SERVICE_URL=http://handover-service:8003
+      - KNOWLEDGE_CMS_URL=http://knowledge-cms:8004
+      - ANALYTICS_AUDIT_URL=http://analytics-audit:8005
+    depends_on:
+      - rag-engine
+      - llm-guardrail
+      - handover-service
+      - knowledge-cms
+      - analytics-audit
+    networks:
+      - ictu-net
+
+  # Microservice 2: Dịch vụ Tìm kiếm ngữ nghĩa RAG & Bộ nhớ đệm Redis Cache
+  rag-engine:
+    build:
+      context: .
+      dockerfile: services/rag_engine/Dockerfile
+    container_name: ictu-2-rag-engine
+    ports:
+      - "8001:8001"
+    environment:
+      - API_GATEWAY_URL=http://api-gateway:8000
+      - LLM_GUARDRAIL_URL=http://llm-guardrail:8002
+      - HANDOVER_SERVICE_URL=http://handover-service:8003
+      - KNOWLEDGE_CMS_URL=http://knowledge-cms:8004
+      - ANALYTICS_AUDIT_URL=http://analytics-audit:8005
+    networks:
+      - ictu-net
+
+  # Microservice 3: Dịch vụ Kiểm duyệt & Sinh câu trả lời (Gemini 1.5 Flash + Fallback)
+  llm-guardrail:
+    build:
+      context: .
+      dockerfile: services/llm_guardrail/Dockerfile
+    container_name: ictu-3-llm-guardrail
+    ports:
+      - "8002:8002"
+    environment:
+      - CONFIDENCE_THRESHOLD=0.6
+      - ANALYTICS_AUDIT_URL=http://analytics-audit:8005
+    networks:
+      - ictu-net
+
+  # Microservice 4: Dịch vụ Chuyển tiếp Tư vấn viên & Khóa chống nhận trùng ca (200/409)
+  handover-service:
+    build:
+      context: .
+      dockerfile: services/handover_service/Dockerfile
+    container_name: ictu-4-handover-service
+    ports:
+      - "8003:8003"
+    environment:
+      - API_GATEWAY_URL=http://api-gateway:8000
+      - ANALYTICS_AUDIT_URL=http://analytics-audit:8005
+    volumes:
+      - ./data:/app/data
+    networks:
+      - ictu-net
+
+  # Microservice 5: Dịch vụ Quản trị Tri thức CMS (Tách rời khỏi lõi RAG)
+  knowledge-cms:
+    build:
+      context: .
+      dockerfile: services/knowledge_cms/Dockerfile
+    container_name: ictu-5-knowledge-cms
+    ports:
+      - "8004:8004"
+    environment:
+      - RAG_ENGINE_URL=http://rag-engine:8001
+      - ANALYTICS_AUDIT_URL=http://analytics-audit:8005
+    volumes:
+      - ./data:/app/data
+    networks:
+      - ictu-net
+
+  # Microservice 6: Dịch vụ Thống kê, Giám sát HPA & Nhật ký Kiểm toán
+  analytics-audit:
+    build:
+      context: .
+      dockerfile: services/analytics_audit/Dockerfile
+    container_name: ictu-6-analytics-audit
+    ports:
+      - "8005:8005"
+    environment:
+      - RAG_ENGINE_URL=http://rag-engine:8001
+      - KNOWLEDGE_CMS_URL=http://knowledge-cms:8004
+    volumes:
+      - ./data:/app/data
+    networks:
+      - ictu-net
+
+networks:
+  ictu-net:
+    driver: bridge

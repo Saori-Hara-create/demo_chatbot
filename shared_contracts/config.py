@@ -1,5 +1,5 @@
 """
-Tầng 2 (Business Logic): Đọc cấu hình từ file .env bên ngoài (Defer Binding — không gắn cứng trong code).
+Shared Contracts — Cấu hình ngoài (.env) theo nguyên tắc Defer Binding cho 6 Microservices.
 """
 import os
 
@@ -25,10 +25,16 @@ class AppConfig:
         self.confidence_threshold = float(os.getenv("CONFIDENCE_THRESHOLD", "0.6"))
         self.cache_ttl_seconds = int(os.getenv("CACHE_TTL_SECONDS", "300"))
         self.active_admission_year = int(os.getenv("ACTIVE_ADMISSION_YEAR", "2026"))
-        self.rate_limit_per_min = int(os.getenv("RATE_LIMIT_PER_MIN", "60"))
+        self.rate_limit_per_min = int(os.getenv("RATE_LIMIT_PER_MIN", "120"))
         self.handover_lock_ttl_seconds = int(os.getenv("HANDOVER_LOCK_TTL_SECONDS", "15"))
         self.gemini_api_key = os.getenv("GEMINI_API_KEY", "")
-        self.db_path = os.path.join(BASE_DIR, "data", "ictu_chatbot.db")
+
+        # Database per Service (mỗi Microservice sở hữu kho dữ liệu độc lập riêng)
+        self.data_dir = os.path.join(BASE_DIR, "data")
+        os.makedirs(self.data_dir, exist_ok=True)
+        self.cms_db_path = os.path.join(self.data_dir, "cms_service.db")
+        self.handover_db_path = os.path.join(self.data_dir, "handover_service.db")
+        self.audit_db_path = os.path.join(self.data_dir, "analytics_audit.db")
 
     def to_dict(self):
         return {
