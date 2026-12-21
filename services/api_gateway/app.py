@@ -78,10 +78,22 @@ def _extract_claims(request: Request) -> Optional[Dict[str, Any]]:
 
 
 def _require_roles(request: Request, allowed_roles: List[str], resource_label: str) -> Optional[JSONResponse]:
-    """Kiểm tra phân quyền RBAC từ JWT. Nếu sai quyền trả HTTP 403 Forbidden và ghi Audit Log."""
+    """Kiểm tra chặt xác thực JWT (401) và phân quyền RBAC (403) tại API Gateway."""
     auth_hdr = request.headers.get("authorization", "")
-    if not auth_hdr:
-        return None  # Cho phép gọi trực tiếp qua Swagger UI kiểm thử nhanh khi chưa gắn token
+    if not auth_hdr.lower().startswith("bearer "):
+        fire_and_forget_event(
+            event_type="AUTH_401_REQUIRED",
+            actor="Khách (Chưa đăng nhập)",
+            summary=f"Chặn yêu cầu chưa đăng nhập vào '{resource_label}'",
+            status_code=401,
+        )
+        return JSONResponse(
+            status_code=401,
+            content={
+                "status_code": 401,
+                "detail": f"401 Unauthorized: Vui lòng đăng nhập tài khoản được phân quyền để truy cập '{resource_label}'.",
+            },
+        )
     claims = _extract_claims(request)
     if not claims:
         return JSONResponse(status_code=401, content={"detail": "401 Unauthorized: Token JWT không hợp lệ hoặc đã hết hạn."})
@@ -328,7 +340,25 @@ async def route_update_threshold(request: Request):
 # --- Định tuyến sang Microservice 4: Handover & Routing (:8003) ---
 @app.api_route("/api/v1/chatbot/sessions", methods=["GET"])
 async def route_sessions(request: Request):
-    return await _proxy(request, SERVICE_URLS["handover_service"], "handover_service:8003", "/api/v1/chatbot/sessions")
+    """Lọc phạm vi lịch sử hội thoại theo vai trò: Khách/Thí sinh chỉ thấy phiên của mình; TVV/BA/Admin thấy toàn bộ."""
+    claims = _extract_claims(request)
+    role = claims.get("role") if claims else "guest"
+    own_sid = request.query_params.get("session_id", "")
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            r = await client.get(f"{SERVICE_URLS['handover_service']}/api/v1/chatbot/sessions")
+            sessions = r.json().get("sessions", []) if r.status_code == 200 else []
+    except Exception:
+        sessions = []
+    if role in ("agent", "ba", "admin"):
+        return {"sessions": sessions, "scope": "all"}
+    if role == "student" and claims:
+        fname = (claims.get("full_name") or "").strip().lower()
+        filtered = [s for s in sessions if s.get("session_id") == own_sid or (s.get("student_name") or "").strip().lower() == fname]
+        return {"sessions": filtered, "scope": "own"}
+    # Khách vãng lai: chỉ xem được đúng phiên hiện tại của chính trình duyệt
+    filtered = [s for s in sessions if own_sid and s.get("session_id") == own_sid]
+    return {"sessions": filtered, "scope": "guest_session"}
 
 
 @app.api_route("/api/v1/chatbot/history/{session_id}", methods=["GET"])
@@ -361,9 +391,7 @@ async def route_cms(path: str, request: Request):
 # --- Định tuyến sang Microservice 6: Analytics & Audit (:8005) ---
 @app.api_route("/api/v1/monitor/{path:path}", methods=["GET", "POST"])
 async def route_monitor(path: str, request: Request):
-    # Cho phép tất cả vai trò đọc metrics thanh telemetry cơ bản nếu cần; chặn hành động simulate-peak & audit-logs với non-admin
-    if path.startswith("simulate-peak") or path.startswith("audit-logs"):
-        denied = _require_roles(request, ["admin"], "Giám sát Hiệu năng & Nhật ký kiểm toán")
-        if denied:
-            return denied
+    denied = _require_roles(request, ["admin"], "Giám sát Hiệu năng & Nhật ký kiểm toán")
+    if denied:
+        return denied
     return await _proxy(request, SERVICE_URLS["analytics_audit"], "analytics_audit:8005", f"/api/v1/monitor/{path}")
