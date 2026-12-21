@@ -1594,6 +1594,19 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
           if (r === "agent" || r === "admin") loadTickets();
           if (r === "admin") loadMonitor();
         }
+        if (msg.event === "chat_updated") {
+          const r = currentUser ? currentUser.role : "guest";
+          const activeBtn = document.querySelector(".nav-item[data-tab].active");
+          const curTab = activeBtn ? activeBtn.dataset.tab : "student";
+          if ((r === "agent" || r === "admin") && curTab === "agent") loadTickets();
+          if (["agent", "ba", "admin"].includes(r) && curTab === "account") {
+            loadSessionsHistory();
+            if (selectedHistorySession && msg.data && msg.data.session_id === selectedHistorySession) {
+              viewSessionTranscript(selectedHistorySession);
+            }
+          }
+          if (r === "admin" && curTab === "monitor") loadMonitor();
+        }
         if (msg.event === "agent_message" && msg.data.session_id === currentSession) {
           appendMessage(msg.data.message);
         }
@@ -2355,7 +2368,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       document.getElementById("session-label").textContent = "Phiên: " + currentSession;
       const resp = await fetch("/api/v1/chatbot/history/" + encodeURIComponent(currentSession));
       const data = await resp.json();
-      const box = document.getElementById("chat-messages");
+      const box = document.getElementById("chat-box");
       box.innerHTML = "";
       (data.messages || []).forEach(m => appendMessage(m));
       document.querySelector('.nav-item[data-tab="student"]').click();

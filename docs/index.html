@@ -2943,7 +2943,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       document.getElementById("session-label").textContent = "Phiên: " + currentSession;
       const resp = await fetch("/api/v1/chatbot/history/" + encodeURIComponent(currentSession));
       const data = await resp.json();
-      const box = document.getElementById("chat-messages");
+      const box = document.getElementById("chat-box");
       box.innerHTML = "";
       (data.messages || []).forEach(m => appendMessage(m));
       document.querySelector('.nav-item[data-tab="student"]').click();

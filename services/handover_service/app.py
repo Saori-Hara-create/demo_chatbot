@@ -63,6 +63,7 @@ async def internal_record_message(req: RecordMessageRequest):
         source=req.source,
         latency_ms=req.latency_ms,
     )
+    await push_ws_event("chat_updated", {"session_id": req.session_id, "message": msg})
     return msg
 
 
