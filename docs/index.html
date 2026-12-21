@@ -990,7 +990,7 @@
             <span class="user-card-name" id="sb-user-name">Đang tải...</span>
             <span class="role-pill role-admin" id="sb-user-role">...</span>
           </div>
-          <div style="font-size:11px;color:#94A3B8;" id="sb-user-meta">Xác thực JWT &amp; RBAC</div>
+          <div style="font-size:11px;color:#94A3B8;" id="sb-user-meta">Chưa đăng nhập</div>
           <div style="display:flex;gap:6px;margin-top:4px;"><button class="user-card-btn" id="sb-login-btn" type="button" style="margin-top:0;flex:1;" onclick="openAuthModal('login')">Đăng nhập</button><button class="user-card-btn" id="sb-logout-btn" type="button" style="margin-top:0;display:none;width:auto;padding:6px 9px;" onclick="logoutUser()">Thoát</button></div>
         </div>
         <div class="arch-chip" id="arch-chip" style="display:none;">
@@ -2656,8 +2656,8 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       pill.textContent = roleLabel;
       pill.className = "role-pill role-" + role;
       document.getElementById("sb-user-meta").textContent = currentUser
-        ? `@${currentUser.username} • JWT đang hoạt động`
-        : "Chưa đăng nhập — chỉ xem Cổng Thí sinh";
+        ? `@${currentUser.username}`
+        : "Chưa đăng nhập";
 
       // ẨN HẲN các phân hệ quản trị nếu vai trò không được cấp quyền
       document.querySelectorAll(".nav-item[data-tab]").forEach(btn => {
