@@ -991,7 +991,7 @@
             <span class="role-pill role-admin" id="sb-user-role">...</span>
           </div>
           <div style="font-size:11px;color:#94A3B8;" id="sb-user-meta">Xác thực JWT &amp; RBAC</div>
-          <button class="user-card-btn" type="button" onclick="openAuthModal('login')">Đăng nhập / Đổi vai trò</button>
+          <div style="display:flex;gap:6px;margin-top:4px;"><button class="user-card-btn" id="sb-login-btn" type="button" style="margin-top:0;flex:1;" onclick="openAuthModal('login')">Đăng nhập</button><button class="user-card-btn" id="sb-logout-btn" type="button" style="margin-top:0;display:none;width:auto;padding:6px 9px;" onclick="logoutUser()">Thoát</button></div>
         </div>
         <div class="arch-chip" id="arch-chip" style="display:none;">
           <span class="pulse-dot" aria-hidden="true"></span>
@@ -2626,7 +2626,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       agent: ["agent", "admin"],
       cms: ["ba", "admin"],
       monitor: ["admin"],
-      account: ["guest", "student", "agent", "ba", "admin"]
+      account: ["agent", "ba", "admin"]
     };
 
     const _origFetch = window.fetch.bind(window);
@@ -2692,6 +2692,10 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
 
       const logoutBtn = document.getElementById("btn-logout-main");
       if (logoutBtn) logoutBtn.style.display = currentUser ? "" : "none";
+      const sbLogin = document.getElementById("sb-login-btn");
+      const sbLogout = document.getElementById("sb-logout-btn");
+      if (sbLogin) sbLogin.textContent = currentUser ? "Đổi tài khoản" : "Đăng nhập";
+      if (sbLogout) sbLogout.style.display = currentUser ? "" : "none";
 
       // Nếu đang đứng ở tab không còn quyền -> tự quay về Cổng Thí sinh
       const activeBtn = document.querySelector(".nav-item[data-tab].active");
