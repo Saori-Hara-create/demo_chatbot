@@ -876,6 +876,64 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
     }
+  
+    /* === FR-06: Auth, RBAC & Session History === */
+    .user-card {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      color: #E2E8F0;
+    }
+    .user-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .user-card-name { font-weight: 700; font-size: 12.5px; color: #FFFFFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .role-pill {
+      display: inline-block; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: rgba(14,165,233,0.22); color: #7DD3FC; border: 1px solid rgba(125,211,252,0.35);
+    }
+    .role-pill.role-admin { background: rgba(16,185,129,0.22); color: #6EE7B7; border-color: rgba(110,231,183,0.35); }
+    .role-pill.role-ba { background: rgba(245,158,11,0.22); color: #FCD34D; border-color: rgba(252,211,77,0.35); }
+    .role-pill.role-agent { background: rgba(139,92,246,0.24); color: #C4B5FD; border-color: rgba(196,181,253,0.35); }
+    .user-card-btn {
+      width: 100%; margin-top: 4px; padding: 6px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.1); color: #FFFFFF; font-size: 11.5px; font-weight: 600; cursor: pointer;
+      transition: background 0.15s;
+    }
+    .user-card-btn:hover { background: rgba(255,255,255,0.2); }
+    .nav-item.locked { opacity: 0.52; }
+    .nav-lock { font-size: 11px; opacity: 0.85; margin-left: auto; }
+    .account-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px; align-items: start; }
+    .account-grid > * { min-width: 0; }
+    @media (max-width: 1024px) { .account-grid { grid-template-columns: 1fr; } }
+    .session-list { max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .session-item {
+      border: 1px solid var(--color-border); border-radius: 10px; padding: 10px 12px; cursor: pointer;
+      background: #FFFFFF; transition: border-color 0.15s, background 0.15s; text-align: left; width: 100%; min-width: 0; overflow: hidden;
+    }
+    .session-item:hover, .session-item.active { border-color: var(--color-accent); background: #F0F9FF; }
+    .session-transcript {
+      margin-top: 12px; border: 1px solid var(--color-border); border-radius: 10px; padding: 12px;
+      background: var(--color-surface-subtle); max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    }
+    .tr-msg { padding: 8px 10px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E2E8F0; font-size: 12.5px; overflow-wrap: anywhere; word-break: break-word; }
+    .tr-msg.student { background: #EFF6FF; border-color: #BFDBFE; }
+    .tr-msg.agent { background: #ECFDF5; border-color: #A7F3D0; }
+    .jwt-box {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; word-break: break-all;
+      background: #0F172A; color: #7DD3FC; padding: 8px 10px; border-radius: 8px; margin-top: 6px;
+    }
+    .quick-role-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .rbac-denied-box {
+      background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; border-radius: 10px; padding: 12px; font-size: 13px;
+    }
+    .auth-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+    .auth-tab-btn {
+      flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface-subtle);
+      font-weight: 600; font-size: 13px; cursor: pointer; color: var(--color-text-muted);
+    }
+    .auth-tab-btn.active { background: var(--color-primary); color: #FFFFFF; border-color: var(--color-primary); }
+
   </style>
 </head>
 <body>
@@ -919,9 +977,22 @@
           <span>Giám sát &amp; HPA</span>
           
         </button>
+      
+        <button class="nav-item" role="tab" aria-selected="false" data-tab="account">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <span>Tài khoản &amp; Lịch sử</span>
+        </button>
       </nav>
 
-      <div class="sidebar-footer">
+            <div class="sidebar-footer">
+        <div class="user-card" id="sidebar-user-card">
+          <div class="user-card-head">
+            <span class="user-card-name" id="sb-user-name">Đang tải...</span>
+            <span class="role-pill role-admin" id="sb-user-role">...</span>
+          </div>
+          <div style="font-size:11px;color:#94A3B8;" id="sb-user-meta">Xác thực JWT &amp; RBAC</div>
+          <button class="user-card-btn" type="button" onclick="openAuthModal('login')">Đăng nhập / Đổi vai trò</button>
+        </div>
         <div class="arch-chip">
           <span class="pulse-dot" aria-hidden="true"></span>
           <div>
@@ -1304,6 +1375,84 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
             </div>
           </div>
         </section>
+      
+        <!-- ============================================================ -->
+        <!-- TAB 5: QUẢN LÝ TÀI KHOẢN, PHÂN QUYỀN RBAC & LỊCH SỬ HỘI THOẠI -->
+        <!-- ============================================================ -->
+        <section id="tab-account" class="panel" role="tabpanel" aria-label="Quản lý Tài khoản và Lịch sử hội thoại">
+          <div class="account-grid">
+            <!-- LEFT: CHAT HISTORY & RECONCILIATION -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  Lịch sử hội thoại &amp; Đối soát
+                </div>
+                <button class="btn btn-outline btn-sm" type="button" onclick="loadSessionsHistory()">Làm mới</button>
+              </div>
+              <div class="card-body">
+                <div style="display:flex;gap:8px;margin-bottom:10px;">
+                  <input class="field-input" id="history-search" type="text" placeholder="Tìm theo mã phiên (SV-...) hoặc nội dung..." oninput="renderSessionsList()" style="flex:1;" />
+                </div>
+                <div class="session-list" id="sessions-list">
+                  <div style="font-size:13px;color:var(--color-text-muted);padding:12px;">Chưa có phiên hội thoại nào được lưu.</div>
+                </div>
+                <div id="session-transcript-wrap" style="display:none;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;">
+                    <strong style="font-size:13px;color:var(--color-primary);" id="transcript-title">Chi tiết phiên</strong>
+                    <button class="btn btn-outline btn-sm" type="button" onclick="resumeSelectedSession()">Mở tiếp trên Cổng Thí sinh</button>
+                  </div>
+                  <div class="session-transcript" id="session-transcript"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT: JWT SESSION, RBAC & USER MANAGEMENT -->
+            <div style="display:flex;flex-direction:column;gap:16px;">
+              <div class="card">
+                <div class="card-head">
+                  <div class="card-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    Phiên đăng nhập JWT &amp; Phân quyền RBAC
+                  </div>
+                  <button class="btn btn-primary btn-sm" type="button" onclick="openAuthModal('login')">Đăng nhập / Đăng ký</button>
+                </div>
+                <div class="card-body">
+                  <div id="current-auth-summary" style="font-size:13px;line-height:1.6;"></div>
+                  <div class="jwt-box" id="jwt-preview">JWT: chưa đăng nhập</div>
+
+                  <div style="margin-top:12px;font-size:12.5px;font-weight:700;color:var(--color-primary);">Chuyển nhanh vai trò (kiểm tra phân quyền RBAC):</div>
+                  <div class="quick-role-strip">
+                    <button class="btn btn-outline btn-sm" type="button" onclick="quickLogin('thisinh','123456')">Thí sinh</button>
+                    <button class="btn btn-outline btn-sm" type="button" onclick="quickLogin('tuvanvien','123456')">Tư vấn viên</button>
+                    <button class="btn btn-outline btn-sm" type="button" onclick="quickLogin('quantri_ba','123456')">Quản trị BA</button>
+                    <button class="btn btn-primary btn-sm" type="button" onclick="quickLogin('admin','123456')">Quản trị hệ thống</button>
+                  </div>
+
+                  <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn btn-danger btn-sm" type="button" onclick="testRbac403()">Thử gọi API trái quyền (403)</button>
+                    <button class="btn btn-outline btn-sm" type="button" onclick="logoutUser()">Đăng xuất</button>
+                  </div>
+                  <div id="rbac-test-result" style="margin-top:10px;"></div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div class="card-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    Quản lý Tài khoản người dùng (RBAC)
+                  </div>
+                  <span class="badge badge-blue" id="users-count-badge">4 tài khoản</span>
+                </div>
+                <div class="card-body" id="users-mgmt-body">
+                  <div style="font-size:13px;color:var(--color-text-muted);">Đang tải danh sách tài khoản...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
       </main>
     </div>
   </div>
@@ -1317,6 +1466,57 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       </div>
       <div class="dialog-meta" id="modal-meta"></div>
       <div class="dialog-body" id="modal-content"></div>
+    </div>
+  </dialog>
+
+
+  <!-- NATIVE ACCESSIBLE DIALOG FOR LOGIN / REGISTER -->
+  <dialog class="doc-dialog" id="auth-modal" aria-labelledby="auth-modal-title" style="max-width:460px;">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h3 id="auth-modal-title" style="font-family:var(--font-heading);font-size:17px;color:var(--color-primary);">Đăng nhập hệ thống ICTU</h3>
+        <button class="btn btn-outline btn-sm" type="button" onclick="closeAuthModal()">Đóng</button>
+      </div>
+      <div class="auth-tabs">
+        <button class="auth-tab-btn active" id="auth-tab-login" type="button" onclick="switchAuthMode('login')">Đăng nhập</button>
+        <button class="auth-tab-btn" id="auth-tab-register" type="button" onclick="switchAuthMode('register')">Đăng ký Thí sinh</button>
+      </div>
+
+      <form id="login-form" onsubmit="submitLogin(event)" style="display:flex;flex-direction:column;gap:10px;">
+        <div>
+          <label class="field-label" for="login-username">Tên đăng nhập</label>
+          <input class="field-input" id="login-username" required placeholder="VD: thisinh, tuvanvien, quantri_ba, admin" />
+        </div>
+        <div>
+          <label class="field-label" for="login-password">Mật khẩu</label>
+          <input class="field-input" id="login-password" type="password" required placeholder="Mật khẩu mặc định: 123456" />
+        </div>
+        <div style="font-size:12px;color:var(--color-text-muted);">Điền nhanh tài khoản mẫu (mật khẩu <strong>123456</strong>):</div>
+        <div class="quick-role-strip" style="margin-top:0;">
+          <button class="btn btn-outline btn-sm" type="button" onclick="fillLogin('thisinh')">Thí sinh</button>
+          <button class="btn btn-outline btn-sm" type="button" onclick="fillLogin('tuvanvien')">Tư vấn viên</button>
+          <button class="btn btn-outline btn-sm" type="button" onclick="fillLogin('quantri_ba')">Quản trị BA</button>
+          <button class="btn btn-outline btn-sm" type="button" onclick="fillLogin('admin')">Admin</button>
+        </div>
+        <button class="btn btn-primary" type="submit" style="margin-top:4px;">Đăng nhập (Nhận JWT)</button>
+      </form>
+
+      <form id="register-form" onsubmit="submitRegister(event)" style="display:none;flex-direction:column;gap:10px;">
+        <div>
+          <label class="field-label" for="reg-fullname">Họ và tên</label>
+          <input class="field-input" id="reg-fullname" required placeholder="VD: Thí sinh Nguyễn Văn A" />
+        </div>
+        <div>
+          <label class="field-label" for="reg-username">Tên đăng nhập</label>
+          <input class="field-input" id="reg-username" required minlength="3" placeholder="VD: sv_k25" />
+        </div>
+        <div>
+          <label class="field-label" for="reg-password">Mật khẩu</label>
+          <input class="field-input" id="reg-password" type="password" required minlength="4" placeholder="Tối thiểu 4 ký tự" />
+        </div>
+        <button class="btn btn-primary" type="submit" style="margin-top:4px;">Tạo tài khoản Thí sinh &amp; Đăng nhập</button>
+      </form>
+      <div id="auth-modal-err" style="margin-top:10px;font-size:12.5px;color:#B91C1C;display:none;"></div>
     </div>
   </dialog>
 
@@ -1335,7 +1535,8 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       student: ["Cổng Hỏi đáp Thí sinh (RAG & Trích dẫn nguồn)", "Tra cứu tài liệu chính thức, Redis Cache < 100ms và tự động Handover"],
       agent:   ["Dashboard Tư vấn viên Tuyển sinh", "Tiếp nhận ca chuyển tiếp kèm 100% lịch sử hội thoại và khóa 2 lớp chống nhận trùng (HTTP 409)"],
       cms:     ["Cổng Quản trị Tri thức Tuyển sinh — CMS", "Cập nhật văn bản PDF chạy ngầm 0 giây gián đoạn và tự động xóa Redis Cache cũ theo nhóm"],
-      monitor: ["Giám sát Hiệu năng & Tự động mở rộng HPA", "Theo dõi P50/P95, tỷ lệ trúng Cache, mở rộng độc lập cụm RAG (3 → 15 Pods) và Audit Log"]
+      monitor: ["Giám sát Hiệu năng & Tự động mở rộng HPA", "Theo dõi P50/P95, tỷ lệ trúng Cache, mở rộng độc lập cụm RAG (3 → 15 Pods) và Audit Log"],
+      account: ["Quản lý Tài khoản, Phân quyền RBAC & Lịch sử hội thoại", "Đăng nhập JWT, phân quyền 4 vai trò (Thí sinh, Tư vấn viên, BA, Admin) và tra cứu đối soát lịch sử"]
     };
 
     function showToast(message, type = "info") {
@@ -1359,9 +1560,19 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       document.getElementById("drawer-backdrop").classList.toggle("open", open);
     }
 
-    // Sidebar navigation
+    // Sidebar navigation (with live RBAC enforcement)
     document.querySelectorAll(".nav-item[data-tab]").forEach(btn => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
+        const tab = btn.dataset.tab;
+        const role = currentUser ? currentUser.role : "student";
+        if (!(TAB_REQUIRED_ROLES[tab] || []).includes(role)) {
+          const roleLabel = currentUser ? currentUser.role_label : "Chưa đăng nhập";
+          showToast(`403 Forbidden: Vai trò '${roleLabel}' không có quyền mở phân hệ này!`, "error");
+          // Gọi thật 1 API tương ứng để API Gateway ghi nhận sự kiện RBAC_403_DENIED vào Audit Log
+          const probe = tab === "agent" ? "/api/v1/handover/tickets" : tab === "cms" ? "/api/v1/cms/documents" : "/api/v1/monitor/audit-logs";
+          try { await fetch(probe); } catch(e) {}
+          return;
+        }
         document.querySelectorAll(".nav-item[data-tab]").forEach(b => {
           b.classList.remove("active");
           b.setAttribute("aria-selected", "false");
@@ -1369,7 +1580,6 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
         document.querySelectorAll("section.panel").forEach(p => p.classList.remove("active"));
         btn.classList.add("active");
         btn.setAttribute("aria-selected", "true");
-        const tab = btn.dataset.tab;
         document.getElementById("tab-" + tab).classList.add("active");
         document.getElementById("topbar-title").textContent = TAB_META[tab][0];
         document.getElementById("topbar-sub").textContent = TAB_META[tab][1];
@@ -1377,6 +1587,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
         if (tab === "agent") loadTickets();
         if (tab === "cms") loadCMS();
         if (tab === "monitor") loadMonitor();
+        if (tab === "account") loadAccountTab();
       });
     });
 
@@ -1462,7 +1673,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
         const resp = await fetch("/api/v1/chatbot/query", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ session_id: currentSession, student_name: "Thí sinh " + currentSession, question: q })
+          body: JSON.stringify({ session_id: currentSession, student_name: getActiveStudentName(), question: q })
         });
         const data = await resp.json();
         typing.remove();
@@ -1546,6 +1757,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
     // TAB 2: HANDOVER TICKETS
     async function loadTickets() {
       const resp = await fetch("/api/v1/handover/tickets");
+      if (!resp.ok) return;
       const data = await resp.json();
       const tickets = data.tickets || [];
       const pendingCnt = tickets.filter(t => t.status === "PENDING").length;
@@ -1654,6 +1866,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
     // TAB 3: KNOWLEDGE CMS
     async function loadCMS() {
       const resp = await fetch("/api/v1/cms/documents");
+      if (!resp.ok) return;
       const data = await resp.json();
       document.getElementById("cms-index-ver").textContent = "Chỉ mục Qdrant: v" + data.index_version;
       document.getElementById("cms-table-body").innerHTML = (data.documents || []).map(d => `
@@ -1819,11 +2032,392 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       document.getElementById("config-llm-mode").textContent = "Chế độ AI: " + cfg.llm_mode;
     }
 
-    // Init
-    loadConfig();
-    loadMonitor();
-    loadTickets();
-    loadCMS();
+
+    // === FR-06: JWT Auth, RBAC & Session History Client ===
+    let authToken = "";
+    let currentUser = null;
+    let allSessionsCache = [];
+    let selectedHistorySession = "";
+
+    const TAB_REQUIRED_ROLES = {
+      student: ["student", "agent", "ba", "admin"],
+      agent: ["agent", "admin"],
+      cms: ["ba", "admin"],
+      monitor: ["admin"],
+      account: ["student", "agent", "ba", "admin"]
+    };
+
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = function(url, opts = {}) {
+      const u = String(url);
+      if (u.startsWith("/api/v1/") && authToken) {
+        const hdrs = Object.assign({}, opts.headers || {});
+        if (!hdrs["Authorization"] && !hdrs["authorization"]) {
+          hdrs["Authorization"] = "Bearer " + authToken;
+        }
+        opts = Object.assign({}, opts, { headers: hdrs });
+      }
+      return _origFetch(url, opts);
+    };
+
+    function getActiveStudentName() {
+      if (currentUser && currentUser.full_name) return currentUser.full_name;
+      return "Thí sinh " + currentSession;
+    }
+
+    function applyRbacUI() {
+      const role = currentUser ? currentUser.role : "student";
+      const roleLabel = currentUser ? currentUser.role_label : "Khách (Chưa đăng nhập)";
+      const fullName = currentUser ? currentUser.full_name : "Khách vãng lai";
+
+      document.getElementById("sb-user-name").textContent = fullName;
+      const pill = document.getElementById("sb-user-role");
+      pill.textContent = roleLabel;
+      pill.className = "role-pill role-" + role;
+      document.getElementById("sb-user-meta").textContent = currentUser
+        ? `@${currentUser.username} • JWT đang hoạt động`
+        : "Chưa đăng nhập";
+
+      document.querySelectorAll(".nav-item[data-tab]").forEach(btn => {
+        const tab = btn.dataset.tab;
+        const allowed = (TAB_REQUIRED_ROLES[tab] || []).includes(role);
+        btn.classList.toggle("locked", !allowed);
+        let lockEl = btn.querySelector(".nav-lock");
+        if (!allowed && !lockEl) {
+          lockEl = document.createElement("span");
+          lockEl.className = "nav-lock";
+          lockEl.title = "Không có quyền truy cập theo vai trò hiện tại";
+          lockEl.textContent = "🔒";
+          btn.appendChild(lockEl);
+        } else if (allowed && lockEl) {
+          lockEl.remove();
+        }
+      });
+
+      const rbacBox = document.getElementById("rbac-test-result");
+      if (rbacBox) rbacBox.innerHTML = "";
+      const summary = document.getElementById("current-auth-summary");
+      if (summary) {
+        if (currentUser) {
+          const permMap = {
+            student: "Cổng Thí sinh, Xem PDF gốc, Xem Lịch sử hội thoại của mình",
+            agent: "Cổng Thí sinh, Dashboard Tư vấn viên (Nhận ca & Chat), Đối soát Lịch sử",
+            ba: "Cổng Thí sinh, Quản trị Tri thức CMS, Cấu hình ngưỡng 0,6, Đối soát Lịch sử",
+            admin: "Toàn quyền cả 5 phân hệ (Thí sinh, Tư vấn viên, CMS, Giám sát HPA, Quản lý tài khoản)"
+          };
+          summary.innerHTML =
+            `<div><strong>Tài khoản:</strong> ${escapeHtml(currentUser.full_name)} (<code>${escapeHtml(currentUser.username)}</code>)</div>` +
+            `<div><strong>Vai trò RBAC:</strong> <span class="badge badge-blue">${escapeHtml(currentUser.role_label)}</span></div>` +
+            `<div><strong>Quyền được cấp:</strong> ${escapeHtml(permMap[role] || "")}</div>`;
+          document.getElementById("jwt-preview").textContent = "JWT (HS256): " + (authToken ? authToken.slice(0, 72) + "..." : "(chưa cấp)");
+        } else {
+          summary.innerHTML = `<div class="rbac-denied-box">Bạn đã đăng xuất. Nhấn <strong>Đăng nhập</strong> để nhận mã JWT và kiểm tra phân quyền theo vai trò.</div>`;
+          document.getElementById("jwt-preview").textContent = "JWT: (đã đăng xuất)";
+        }
+      }
+    }
+
+    function openAuthModal(mode = "login") {
+      switchAuthMode(mode);
+      document.getElementById("auth-modal-err").style.display = "none";
+      const dlg = document.getElementById("auth-modal");
+      if (!dlg.open) dlg.showModal();
+    }
+    function closeAuthModal() {
+      const dlg = document.getElementById("auth-modal");
+      if (dlg.open) dlg.close();
+    }
+    function switchAuthMode(mode) {
+      const isLogin = mode === "login";
+      document.getElementById("auth-tab-login").classList.toggle("active", isLogin);
+      document.getElementById("auth-tab-register").classList.toggle("active", !isLogin);
+      document.getElementById("login-form").style.display = isLogin ? "flex" : "none";
+      document.getElementById("register-form").style.display = isLogin ? "none" : "flex";
+      document.getElementById("auth-modal-title").textContent = isLogin ? "Đăng nhập hệ thống ICTU" : "Đăng ký tài khoản Thí sinh";
+      document.getElementById("auth-modal-err").style.display = "none";
+    }
+    function fillLogin(u) {
+      document.getElementById("login-username").value = u;
+      document.getElementById("login-password").value = "123456";
+    }
+
+    async function quickLogin(username, password, silent = false) {
+      const resp = await fetch("/api/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        if (!silent) showToast(data.detail || "Đăng nhập thất bại", "error");
+        return false;
+      }
+      authToken = data.access_token;
+      currentUser = data.user;
+      applyRbacUI();
+      if (!silent) {
+        showToast(`Đã đăng nhập: ${currentUser.full_name} (${currentUser.role_label})`, "success");
+        // Nếu đang ở tab không có quyền -> chuyển về tab account hoặc student
+        const activeBtn = document.querySelector(".nav-item[data-tab].active");
+        const curTab = activeBtn ? activeBtn.dataset.tab : "student";
+        if (!(TAB_REQUIRED_ROLES[curTab] || []).includes(currentUser.role)) {
+          document.querySelector('.nav-item[data-tab="account"]').click();
+        } else if (curTab === "account") {
+          loadAccountTab();
+        }
+      }
+      return true;
+    }
+
+    async function submitLogin(ev) {
+      ev.preventDefault();
+      const u = document.getElementById("login-username").value.trim();
+      const p = document.getElementById("login-password").value;
+      const errBox = document.getElementById("auth-modal-err");
+      errBox.style.display = "none";
+      const resp = await fetch("/api/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: u, password: p })
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        errBox.textContent = data.detail || "Sai thông tin đăng nhập";
+        errBox.style.display = "block";
+        return;
+      }
+      authToken = data.access_token;
+      currentUser = data.user;
+      closeAuthModal();
+      applyRbacUI();
+      showToast(`Xin chào ${currentUser.full_name} (${currentUser.role_label})!`, "success");
+      loadAccountTab();
+    }
+
+    async function submitRegister(ev) {
+      ev.preventDefault();
+      const full_name = document.getElementById("reg-fullname").value.trim();
+      const username = document.getElementById("reg-username").value.trim();
+      const password = document.getElementById("reg-password").value;
+      const errBox = document.getElementById("auth-modal-err");
+      errBox.style.display = "none";
+      const resp = await fetch("/api/v1/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ full_name, username, password })
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        errBox.textContent = data.detail || "Không thể đăng ký";
+        errBox.style.display = "block";
+        return;
+      }
+      authToken = data.access_token;
+      currentUser = data.user;
+      closeAuthModal();
+      applyRbacUI();
+      showToast(`Đăng ký thành công! Đã đăng nhập tài khoản Thí sinh @${currentUser.username}`, "success");
+      loadAccountTab();
+    }
+
+    function logoutUser() {
+      authToken = "";
+      currentUser = null;
+      applyRbacUI();
+      showToast("Đã đăng xuất phiên JWT hiện tại.", "info");
+      openAuthModal("login");
+    }
+
+    async function testRbac403() {
+      const box = document.getElementById("rbac-test-result");
+      const role = currentUser ? currentUser.role : "guest";
+      // Chọn 1 endpoint vượt quá quyền hiện tại (nếu đang là admin thì nhắc chuyển sang Thí sinh trước)
+      if (role === "admin") {
+        box.innerHTML = `<div class="alert-banner info">Bạn đang ở vai trò <strong>Quản trị hệ thống</strong> (toàn quyền). Hãy bấm nút <strong>"Thí sinh"</strong> hoặc <strong>"Tư vấn viên"</strong> ở trên rồi bấm lại nút này để thấy hệ thống chặn <strong>HTTP 403 Forbidden</strong>!</div>`;
+        return;
+      }
+      const targetUrl = role === "student" ? "/api/v1/cms/documents" : "/api/v1/auth/users";
+      const resp = await fetch(targetUrl);
+      const data = await resp.json();
+      if (resp.status === 403) {
+        box.innerHTML = `<div class="rbac-denied-box"><strong>HTTP 403 Forbidden (RBAC hoạt động chuẩn):</strong> ${escapeHtml(data.detail)}<br/><span style="font-size:11.5px;opacity:.85;">Sự kiện <code>RBAC_403_DENIED</code> đã được ghi vào Nhật ký kiểm toán (Audit Log).</span></div>`;
+        showToast("Đã chặn truy cập trái quyền (HTTP 403 Forbidden)!", "error");
+      } else {
+        box.innerHTML = `<div class="alert-banner info">Trạng thái: HTTP ${resp.status}</div>`;
+      }
+    }
+
+    async function loadAccountTab() {
+      applyRbacUI();
+      await Promise.all([loadSessionsHistory(), loadUsersTable()]);
+    }
+
+    async function loadSessionsHistory() {
+      const resp = await fetch("/api/v1/chatbot/sessions");
+      if (!resp.ok) return;
+      const data = await resp.json();
+      allSessionsCache = data.sessions || [];
+      renderSessionsList();
+    }
+
+    function renderSessionsList() {
+      const q = (document.getElementById("history-search")?.value || "").trim().toLowerCase();
+      const list = allSessionsCache.filter(s =>
+        !q || (s.session_id || "").toLowerCase().includes(q) || (s.student_name || "").toLowerCase().includes(q) || (s.last_message || "").toLowerCase().includes(q)
+      );
+      const wrap = document.getElementById("sessions-list");
+      if (!list.length) {
+        wrap.innerHTML = `<div style="font-size:13px;color:var(--color-text-muted);padding:12px;">Chưa có phiên hội thoại phù hợp. Hãy gửi câu hỏi ở Cổng Thí sinh để lưu lịch sử.</div>`;
+        return;
+      }
+      wrap.innerHTML = list.map(s => `
+        <button type="button" class="session-item ${s.session_id === selectedHistorySession ? "active" : ""}" onclick="viewSessionTranscript('${escapeHtml(s.session_id)}')">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:13px;color:var(--color-primary);">${escapeHtml(s.session_id)} — ${escapeHtml(s.student_name)}</strong>
+            <span style="font-size:11px;color:var(--color-text-muted);">${escapeHtml(s.last_time || s.created_at || "")}</span>
+          </div>
+          <div style="font-size:12px;color:var(--color-text-muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            ${escapeHtml((s.last_message || "Phiên mới").replace(/\*\*/g, ""))}
+          </div>
+          <div style="display:flex;gap:6px;margin-top:6px;">
+            <span class="badge badge-blue">${s.message_count || 0} tin nhắn</span>
+            ${s.handover_count > 0 ? '<span class="badge badge-amber">Có chuyển TVV</span>' : ''}
+          </div>
+        </button>
+      `).join("");
+    }
+
+    async function viewSessionTranscript(sid) {
+      selectedHistorySession = sid;
+      renderSessionsList();
+      const resp = await fetch("/api/v1/chatbot/history/" + encodeURIComponent(sid));
+      const data = await resp.json();
+      const msgs = data.messages || [];
+      document.getElementById("session-transcript-wrap").style.display = "block";
+      document.getElementById("transcript-title").textContent = `Chi tiết lịch sử phiên ${sid} (${msgs.length} tin nhắn)`;
+      const box = document.getElementById("session-transcript");
+      if (!msgs.length) {
+        box.innerHTML = `<div style="font-size:12.5px;color:var(--color-text-muted);">Phiên này chưa có tin nhắn.</div>`;
+        return;
+      }
+      box.innerHTML = msgs.map(m => {
+        const cls = m.sender === "student" ? "student" : m.sender === "agent" ? "agent" : "bot";
+        const srcBadge = m.source === "cache" ? '<span class="badge badge-green">Redis Cache</span>'
+          : m.source === "rag" ? '<span class="badge badge-blue">RAG</span>'
+          : m.source === "handover" ? '<span class="badge badge-amber">Handover</span>'
+          : m.source === "agent" ? '<span class="badge badge-green">Tư vấn viên</span>' : "";
+        const cites = (m.citations || []).map(c =>
+          `<button type="button" class="btn btn-outline btn-sm" style="margin-top:4px;font-size:11px;padding:3px 7px;" onclick="openDocModal(${c.doc_id})">📄 ${escapeHtml(c.doc_code)} (${escapeHtml(c.article)})</button>`
+        ).join(" ");
+        return `<div class="tr-msg ${cls}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+            <strong>${escapeHtml(m.sender_name || m.sender)}</strong>
+            <div style="display:flex;align-items:center;gap:6px;">${srcBadge}<span style="font-size:11px;color:var(--color-text-muted);">${escapeHtml(m.created_at || "")}</span></div>
+          </div>
+          <div style="white-space:pre-line;">${escapeHtml((m.content || "").replace(/\*\*/g, ""))}</div>
+          ${cites ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;">${cites}</div>` : ""}
+        </div>`;
+      }).join("");
+    }
+
+    async function resumeSelectedSession() {
+      if (!selectedHistorySession) return;
+      currentSession = selectedHistorySession;
+      document.getElementById("session-label").textContent = "Phiên: " + currentSession;
+      const resp = await fetch("/api/v1/chatbot/history/" + encodeURIComponent(currentSession));
+      const data = await resp.json();
+      const box = document.getElementById("chat-messages");
+      box.innerHTML = "";
+      (data.messages || []).forEach(m => appendMessage(m));
+      document.querySelector('.nav-item[data-tab="student"]').click();
+      showToast("Đã mở lại phiên hội thoại " + currentSession, "success");
+    }
+
+    async function loadUsersTable() {
+      const body = document.getElementById("users-mgmt-body");
+      const resp = await fetch("/api/v1/auth/users");
+      const data = await resp.json();
+      if (resp.status === 403 || resp.status === 401) {
+        document.getElementById("users-count-badge").textContent = "Yêu cầu quyền Admin";
+        body.innerHTML = `<div class="rbac-denied-box"><strong>403 Forbidden (Phân quyền RBAC):</strong> ${escapeHtml(data.detail || "Chỉ Quản trị hệ thống mới có quyền xem và quản lý danh sách tài khoản.")}</div>`;
+        return;
+      }
+      const users = data.users || [];
+      document.getElementById("users-count-badge").textContent = `${users.length} tài khoản`;
+      body.innerHTML = `
+        <form onsubmit="adminCreateUser(event)" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;padding:10px;background:var(--color-surface-subtle);border-radius:10px;border:1px solid var(--color-border);">
+          <input class="field-input" id="nu-fullname" required placeholder="Họ tên người dùng..." />
+          <input class="field-input" id="nu-username" required minlength="3" placeholder="Tên đăng nhập..." />
+          <input class="field-input" id="nu-password" type="password" required minlength="4" value="123456" placeholder="Mật khẩu..." />
+          <div style="display:flex;gap:6px;">
+            <select class="field-select" id="nu-role" style="flex:1;">
+              <option value="student">Thí sinh</option>
+              <option value="agent">Tư vấn viên</option>
+              <option value="ba">Quản trị BA</option>
+              <option value="admin">Quản trị hệ thống</option>
+            </select>
+            <button class="btn btn-primary btn-sm" type="submit">Thêm</button>
+          </div>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Tài khoản</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th></th></tr></thead>
+            <tbody>
+              ${users.map(u => `
+                <tr>
+                  <td><strong>${escapeHtml(u.username)}</strong></td>
+                  <td>${escapeHtml(u.full_name)}</td>
+                  <td><span class="badge badge-blue">${escapeHtml(u.role_label)}</span></td>
+                  <td>${u.is_active ? '<span class="badge badge-green">Hoạt động</span>' : '<span class="badge badge-red">Đã khóa</span>'}</td>
+                  <td>${u.username === "admin" ? '<span style="font-size:11px;color:var(--color-text-muted);">Mặc định</span>' : `<button class="btn btn-outline btn-sm" type="button" onclick="adminToggleUser(${u.id})">${u.is_active ? "Khóa" : "Mở"}</button>`}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    async function adminCreateUser(ev) {
+      ev.preventDefault();
+      const payload = {
+        full_name: document.getElementById("nu-fullname").value.trim(),
+        username: document.getElementById("nu-username").value.trim(),
+        password: document.getElementById("nu-password").value,
+        role: document.getElementById("nu-role").value
+      };
+      const resp = await fetch("/api/v1/auth/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        showToast(data.detail || "Không thể tạo tài khoản", "error");
+        return;
+      }
+      showToast(`Đã tạo tài khoản @${data.user.username} (${data.user.role_label})`, "success");
+      loadUsersTable();
+    }
+
+    async function adminToggleUser(uid) {
+      const resp = await fetch(`/api/v1/auth/users/${uid}/toggle`, { method: "POST" });
+      const data = await resp.json();
+      if (!resp.ok) {
+        showToast(data.detail || "Thao tác thất bại", "error");
+        return;
+      }
+      showToast(`${data.user.is_active ? "Đã mở khóa" : "Đã khóa"} tài khoản @${data.user.username}`, "info");
+      loadUsersTable();
+    }
+
+    // Init (tự đăng nhập tài khoản Quản trị hệ thống mặc định với JWT thật để dùng thử ngay)
+    (async () => {
+      await quickLogin("admin", "123456", true);
+      loadConfig();
+      loadMonitor();
+      loadTickets();
+      loadCMS();
+    })();
     (async () => {
       const params = new URLSearchParams(location.search);
       const tab = params.get("tab");

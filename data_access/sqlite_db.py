@@ -323,6 +323,27 @@ class SQLiteDatabase:
                 out.append(d)
             return out
 
+    def list_sessions(self) -> List[Dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    s.session_id,
+                    s.student_name,
+                    s.created_at,
+                    COUNT(m.id) AS message_count,
+                    MAX(m.created_at) AS last_time,
+                    (SELECT content FROM messages m2 WHERE m2.session_id = s.session_id ORDER BY m2.id DESC LIMIT 1) AS last_message,
+                    (SELECT COUNT(*) FROM handover_tickets h WHERE h.session_id = s.session_id) AS handover_count
+                FROM sessions s
+                LEFT JOIN messages m ON m.session_id = s.session_id
+                GROUP BY s.session_id
+                ORDER BY COALESCE(MAX(m.id), 0) DESC, s.created_at DESC
+                LIMIT 60
+                """
+            ).fetchall()
+            return [dict(r) for r in rows]
+
     # --- Handover Tickets (ACID Transaction) ---
     def create_or_get_open_ticket(
         self, session_id: str, student_name: str, trigger_reason: str, confidence: float

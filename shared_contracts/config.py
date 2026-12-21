@@ -32,6 +32,7 @@ class AppConfig:
         # Database per Service (mỗi Microservice sở hữu kho dữ liệu độc lập riêng)
         self.data_dir = os.path.join(BASE_DIR, "data")
         os.makedirs(self.data_dir, exist_ok=True)
+        self.auth_db_path = os.path.join(self.data_dir, "auth_users.db")
         self.cms_db_path = os.path.join(self.data_dir, "cms_service.db")
         self.handover_db_path = os.path.join(self.data_dir, "handover_service.db")
         self.audit_db_path = os.path.join(self.data_dir, "analytics_audit.db")

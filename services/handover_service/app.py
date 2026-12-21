@@ -73,6 +73,11 @@ async def internal_create_ticket(req: CreateTicketRequest):
     return ticket
 
 
+@app.get("/api/v1/chatbot/sessions")
+async def list_sessions():
+    return {"sessions": db.list_sessions()}
+
+
 @app.get("/api/v1/chatbot/history/{session_id}")
 async def get_history(session_id: str):
     return {"session_id": session_id, "messages": db.get_session_messages(session_id)}

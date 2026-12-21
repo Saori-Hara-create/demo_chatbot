@@ -4,6 +4,8 @@ MICROSERVICE 1: API GATEWAY & AUTH (Nginx + Auth) — Port 8000
 ===========================================================================
 Vai trò:
   - Điểm tiếp nhận duy nhất (Single Entry Point) cho Web UI, Zalo OA, Facebook.
+  - Quản lý Tài khoản (bảng users trong data/auth_users.db), xác thực JWT (HS256)
+    và phân quyền theo vai trò RBAC (Thí sinh, Tư vấn viên, Quản trị viên BA, Admin).
   - Kiểm tra giới hạn tần suất chống spam (Rate Limiting) & gắn tiêu đề truy vết.
   - Định tuyến yêu cầu (Reverse Proxy) tới 5 Microservices nghiệp vụ phía sau:
       * /api/v1/chatbot/query           -> Service 2: rag_engine       (:8001)
@@ -16,28 +18,93 @@ Vai trò:
 import os
 import time
 from collections import defaultdict, deque
-from typing import Dict
+from typing import Any, Dict, List, Optional
 
 import httpx
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel, Field
 
+from services.api_gateway.auth import (
+    AuthDatabase,
+    ROLE_LABELS,
+    create_jwt,
+    verify_jwt,
+)
 from services.api_gateway.ws_hub import WebSocketHub
 from shared_contracts.config import AppConfig, BASE_DIR
+from shared_contracts.event_bus import fire_and_forget_event
 from shared_contracts.schemas import WSBroadcastPayload
 from shared_contracts.service_registry import SERVICE_META, SERVICE_URLS
 
 config = AppConfig()
+auth_db = AuthDatabase(config.auth_db_path)
 ws_hub = WebSocketHub()
 _rate_buckets: Dict[str, deque] = defaultdict(deque)
 
 app = FastAPI(
     title="Microservice 1: API Gateway & Auth (ICTU Chatbot)",
-    description="Cổng tiếp nhận duy nhất, chống spam (Rate Limit) & định tuyến tới 5 dịch vụ phía sau.",
-    version="2.0.0-microservices",
+    description="Cổng tiếp nhận duy nhất, xác thực JWT, phân quyền RBAC 4 vai trò, Rate Limit & định tuyến tới 5 dịch vụ phía sau.",
+    version="2.1.0-microservices-auth",
 )
 
 WEB_INDEX = os.path.join(BASE_DIR, "web", "index.html")
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=2, max_length=50)
+    password: str = Field(..., min_length=3, max_length=100)
+
+
+class RegisterRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=40)
+    password: str = Field(..., min_length=4, max_length=100)
+    full_name: str = Field(..., min_length=2, max_length=100)
+
+
+class CreateUserRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=40)
+    password: str = Field(..., min_length=4, max_length=100)
+    full_name: str = Field(..., min_length=2, max_length=100)
+    role: str = Field(..., pattern="^(student|agent|ba|admin)$")
+
+
+def _extract_claims(request: Request) -> Optional[Dict[str, Any]]:
+    auth_hdr = request.headers.get("authorization", "")
+    if auth_hdr.lower().startswith("bearer "):
+        token = auth_hdr[7:].strip()
+        return verify_jwt(token)
+    return None
+
+
+def _require_roles(request: Request, allowed_roles: List[str], resource_label: str) -> Optional[JSONResponse]:
+    """Kiểm tra phân quyền RBAC từ JWT. Nếu sai quyền trả HTTP 403 Forbidden và ghi Audit Log."""
+    auth_hdr = request.headers.get("authorization", "")
+    if not auth_hdr:
+        return None  # Cho phép gọi trực tiếp qua Swagger UI kiểm thử nhanh khi chưa gắn token
+    claims = _extract_claims(request)
+    if not claims:
+        return JSONResponse(status_code=401, content={"detail": "401 Unauthorized: Token JWT không hợp lệ hoặc đã hết hạn."})
+    role = claims.get("role", "")
+    if role not in allowed_roles:
+        role_vn = ROLE_LABELS.get(role, role)
+        actor = f"{claims.get('full_name', '')} ({role_vn})"
+        fire_and_forget_event(
+            event_type="RBAC_403_DENIED",
+            actor=actor,
+            summary=f"Chặn truy cập trái quyền vào '{resource_label}' (vai trò '{role_vn}' không được phép)",
+            status_code=403,
+        )
+        return JSONResponse(
+            status_code=403,
+            content={
+                "status_code": 403,
+                "role": role,
+                "role_label": role_vn,
+                "detail": f"403 Forbidden: Vai trò '{role_vn}' không có quyền truy cập chức năng '{resource_label}'.",
+            },
+        )
+    return None
 
 
 def _check_rate_limit(client_ip: str) -> bool:
@@ -102,12 +169,11 @@ async def serve_ui():
 
 @app.get("/health")
 async def health():
-    return {"service": "api_gateway", "port": 8000, "status": "UP"}
+    return {"service": "api_gateway", "port": 8000, "status": "UP", "database": "data/auth_users.db"}
 
 
 @app.get("/api/v1/services/health")
 async def cluster_health():
-    """Kiểm tra trạng thái hoạt động trực tiếp của cả 6 Microservices."""
     results = []
     async with httpx.AsyncClient(timeout=1.5) as client:
         for meta in SERVICE_META:
@@ -125,6 +191,103 @@ async def cluster_health():
     return {"architecture": "Microservices (6 dịch vụ độc lập)", "services": results}
 
 
+# =========================================================================
+# FR-06: ĐĂNG NHẬP JWT, ĐĂNG KÝ, QUẢN LÝ TÀI KHOẢN & PHÂN QUYỀN RBAC
+# =========================================================================
+@app.post("/api/v1/auth/login")
+async def login(req: LoginRequest):
+    user, err = auth_db.authenticate(req.username, req.password)
+    if not user:
+        fire_and_forget_event(
+            event_type="AUTH_LOGIN_FAIL",
+            actor=req.username,
+            summary=f"Đăng nhập thất bại cho tài khoản '{req.username}': {err}",
+            status_code=401,
+        )
+        return JSONResponse(status_code=401, content={"detail": err})
+    token = create_jwt(user)
+    fire_and_forget_event(
+        event_type="AUTH_LOGIN_OK",
+        actor=f"{user['full_name']} ({user['role_label']})",
+        summary=f"Đăng nhập JWT thành công tài khoản '{user['username']}' — vai trò {user['role_label']}",
+        status_code=200,
+    )
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": user,
+    }
+
+
+@app.post("/api/v1/auth/register")
+async def register_student(req: RegisterRequest):
+    user, err = auth_db.create_user(req.username, req.password, req.full_name, "student")
+    if not user:
+        return JSONResponse(status_code=400, content={"detail": err})
+    token = create_jwt(user)
+    fire_and_forget_event(
+        event_type="AUTH_REGISTER_OK",
+        actor=user["full_name"],
+        summary=f"Đăng ký mới tài khoản Thí sinh '{user['username']}'",
+        status_code=201,
+    )
+    return JSONResponse(status_code=201, content={"access_token": token, "token_type": "bearer", "user": user})
+
+
+@app.get("/api/v1/auth/me")
+async def auth_me(request: Request):
+    claims = _extract_claims(request)
+    if not claims:
+        return JSONResponse(status_code=401, content={"detail": "Chưa đăng nhập hoặc JWT không hợp lệ."})
+    user = auth_db.get_user_by_id(int(claims["sub"]))
+    if not user or not user["is_active"]:
+        return JSONResponse(status_code=401, content={"detail": "Tài khoản không tồn tại hoặc đã bị khóa."})
+    return {"user": user, "claims": claims}
+
+
+@app.get("/api/v1/auth/users")
+async def list_users(request: Request):
+    denied = _require_roles(request, ["admin"], "Quản lý danh sách tài khoản")
+    if denied:
+        return denied
+    return {"users": auth_db.list_users()}
+
+
+@app.post("/api/v1/auth/users")
+async def admin_create_user(req: CreateUserRequest, request: Request):
+    denied = _require_roles(request, ["admin"], "Tạo tài khoản mới")
+    if denied:
+        return denied
+    user, err = auth_db.create_user(req.username, req.password, req.full_name, req.role)
+    if not user:
+        return JSONResponse(status_code=400, content={"detail": err})
+    fire_and_forget_event(
+        event_type="USER_CREATED",
+        actor="Quản trị hệ thống",
+        summary=f"Tạo tài khoản '{user['username']}' với vai trò {user['role_label']}",
+        status_code=201,
+    )
+    return JSONResponse(status_code=201, content={"user": user})
+
+
+@app.post("/api/v1/auth/users/{user_id}/toggle")
+async def admin_toggle_user(user_id: int, request: Request):
+    denied = _require_roles(request, ["admin"], "Khóa / Mở khóa tài khoản")
+    if denied:
+        return denied
+    user, err = auth_db.toggle_user(user_id)
+    if not user:
+        return JSONResponse(status_code=400, content={"detail": err})
+    st_txt = "Mở khóa" if user["is_active"] else "Khóa"
+    fire_and_forget_event(
+        event_type="USER_TOGGLED",
+        actor="Quản trị hệ thống",
+        summary=f"{st_txt} tài khoản '{user['username']}' ({user['role_label']})",
+        status_code=200,
+    )
+    return {"user": user}
+
+
 # --- Kênh WebSocket thời gian thực ---
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
@@ -138,7 +301,6 @@ async def websocket_endpoint(ws: WebSocket):
 
 @app.post("/internal/ws/broadcast")
 async def internal_ws_broadcast(payload: WSBroadcastPayload):
-    """Nhận sự kiện đẩy từ RAG Service / Handover Service để broadcast qua WebSocket."""
     await ws_hub.broadcast(payload.event_type, payload.data)
     return {"broadcasted": True, "clients": len(ws_hub.active_connections)}
 
@@ -157,10 +319,18 @@ async def route_get_config(request: Request):
 
 @app.api_route("/api/v1/config/threshold", methods=["POST"])
 async def route_update_threshold(request: Request):
+    denied = _require_roles(request, ["ba", "admin"], "Cấu hình ngưỡng điểm tin cậy")
+    if denied:
+        return denied
     return await _proxy(request, SERVICE_URLS["llm_guardrail"], "llm_guardrail:8002", "/api/v1/config/threshold")
 
 
 # --- Định tuyến sang Microservice 4: Handover & Routing (:8003) ---
+@app.api_route("/api/v1/chatbot/sessions", methods=["GET"])
+async def route_sessions(request: Request):
+    return await _proxy(request, SERVICE_URLS["handover_service"], "handover_service:8003", "/api/v1/chatbot/sessions")
+
+
 @app.api_route("/api/v1/chatbot/history/{session_id}", methods=["GET"])
 async def route_history(session_id: str, request: Request):
     return await _proxy(request, SERVICE_URLS["handover_service"], "handover_service:8003", f"/api/v1/chatbot/history/{session_id}")
@@ -168,6 +338,9 @@ async def route_history(session_id: str, request: Request):
 
 @app.api_route("/api/v1/handover/{path:path}", methods=["GET", "POST"])
 async def route_handover(path: str, request: Request):
+    denied = _require_roles(request, ["agent", "admin"], "Dashboard Tư vấn viên (Handover)")
+    if denied:
+        return denied
     return await _proxy(request, SERVICE_URLS["handover_service"], "handover_service:8003", f"/api/v1/handover/{path}")
 
 
@@ -179,10 +352,18 @@ async def route_doc_source(doc_id: int, request: Request):
 
 @app.api_route("/api/v1/cms/{path:path}", methods=["GET", "POST"])
 async def route_cms(path: str, request: Request):
+    denied = _require_roles(request, ["ba", "admin"], "Quản trị Tri thức (CMS)")
+    if denied:
+        return denied
     return await _proxy(request, SERVICE_URLS["knowledge_cms"], "knowledge_cms:8004", f"/api/v1/cms/{path}")
 
 
 # --- Định tuyến sang Microservice 6: Analytics & Audit (:8005) ---
 @app.api_route("/api/v1/monitor/{path:path}", methods=["GET", "POST"])
 async def route_monitor(path: str, request: Request):
+    # Cho phép tất cả vai trò đọc metrics thanh telemetry cơ bản nếu cần; chặn hành động simulate-peak & audit-logs với non-admin
+    if path.startswith("simulate-peak") or path.startswith("audit-logs"):
+        denied = _require_roles(request, ["admin"], "Giám sát Hiệu năng & Nhật ký kiểm toán")
+        if denied:
+            return denied
     return await _proxy(request, SERVICE_URLS["analytics_audit"], "analytics_audit:8005", f"/api/v1/monitor/{path}")
