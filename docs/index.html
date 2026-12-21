@@ -1683,7 +1683,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
         const latency = Math.floor(420 + Math.random() * 480);
         state.latencies.push(latency);
         const doc = res.doc;
-        const answer = `Theo **${doc.title}** (${doc.doc_code}, ${doc.article}, Trang ${doc.page_num}):\n\n${doc.content}\n\n*Lưu ý: Câu trả lời được kiểm duyệt chỉ dựa trên văn bản chính thức ICTU (không tự suy diễn). Bấm thẻ trích dẫn bên dưới để xem nguyên văn.*`;
+        const answer = `Theo **${doc.title}** (${doc.doc_code}, ${doc.article}, Trang ${doc.page_num}):\n\n${doc.content}`;
         const citations = [{ doc_id: doc.id, doc_code: doc.doc_code, title: doc.title, article: doc.article, page_num: doc.page_num }];
         state.cache.set(qKey, { answer, citations, category: doc.category, confidence: score });
 

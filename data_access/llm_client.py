@@ -65,7 +65,4 @@ class LLMClient:
             answer_lines.append(
                 f"\n📌 *Thông tin bổ sung liên quan ({sec['doc_code']}, Trang {sec['page_num']}):* {sec['content']}"
             )
-        answer_lines.append(
-            "\n✅ *Câu trả lời đã qua kiểm duyệt chống bịa đặt (100% trích xuất từ văn bản phê duyệt — bấm thẻ trích dẫn bên dưới để xem nguồn gốc).*"
-        )
         return "\n".join(answer_lines)
