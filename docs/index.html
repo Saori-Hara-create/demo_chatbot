@@ -1380,7 +1380,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
         <!-- TAB 5: QUẢN LÝ TÀI KHOẢN, PHÂN QUYỀN RBAC & LỊCH SỬ HỘI THOẠI -->
         <!-- ============================================================ -->
         <section id="tab-account" class="panel" role="tabpanel" aria-label="Quản lý Tài khoản và Lịch sử hội thoại">
-          <div class="account-grid">
+          <div class="account-grid" id="account-grid">
             <!-- LEFT: CHAT HISTORY & RECONCILIATION -->
             <div class="card">
               <div class="card-head">
@@ -1407,29 +1407,9 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
               </div>
             </div>
 
-            <!-- RIGHT: JWT SESSION, RBAC & USER MANAGEMENT -->
-            <div style="display:flex;flex-direction:column;gap:16px;">
-              <div class="card">
-                <div class="card-head">
-                  <div class="card-title">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                    Phiên đăng nhập JWT &amp; Phân quyền RBAC
-                  </div>
-                  <button class="btn btn-primary btn-sm" type="button" onclick="openAuthModal('login')">Đăng nhập / Đăng ký</button>
-                </div>
-                <div class="card-body">
-                  <div id="current-auth-summary" style="font-size:13px;line-height:1.6;"></div>
-                  <div class="jwt-box" id="jwt-preview">JWT: chưa đăng nhập</div>
-
-                  <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
-                    <button class="btn btn-danger btn-sm" type="button" onclick="testRbac403()">Kiểm tra chặn API trái quyền (401/403)</button>
-                    <button class="btn btn-outline btn-sm" id="btn-logout-main" type="button" onclick="logoutUser()" style="display:none;">Đăng xuất</button>
-                  </div>
-                  <div id="rbac-test-result" style="margin-top:10px;"></div>
-                </div>
-              </div>
-
-              <div class="card" id="users-mgmt-card" style="display:none;">
+            <!-- RIGHT: USER MANAGEMENT (ADMIN ONLY) -->
+            <div id="account-right-col" style="display:none;flex-direction:column;gap:16px;">
+              <div class="card" id="users-mgmt-card">
                 <div class="card-head">
                   <div class="card-title">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -2115,7 +2095,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       agent:   ["Dashboard Tư vấn viên Tuyển sinh", "Tiếp nhận ca chuyển tiếp kèm 100% lịch sử hội thoại và khóa 2 lớp chống nhận trùng (HTTP 409)"],
       cms:     ["Cổng Quản trị Tri thức Tuyển sinh — CMS", "Cập nhật văn bản PDF chạy ngầm 0 giây gián đoạn và tự động xóa Redis Cache cũ theo nhóm"],
       monitor: ["Giám sát Hiệu năng & Tự động mở rộng HPA", "Theo dõi P50/P95, tỷ lệ trúng Cache, mở rộng độc lập cụm RAG (3 → 15 Pods) và Audit Log"],
-      account: ["Quản lý Tài khoản, Phân quyền RBAC & Lịch sử hội thoại", "Đăng nhập JWT, phân quyền 4 vai trò (Thí sinh, Tư vấn viên, BA, Admin) và tra cứu đối soát lịch sử"]
+      account: ["Quản lý Tài khoản & Lịch sử hội thoại", "Tra cứu đối soát toàn bộ phiên hội thoại và quản lý tài khoản phân quyền theo vai trò"]
     };
 
     function showToast(message, type = "info") {
@@ -2680,8 +2660,12 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       const telStrip = document.getElementById("telemetry-strip");
       if (telStrip) telStrip.style.display = isAdmin ? "" : "none";
 
-      const usersCard = document.getElementById("users-mgmt-card");
-      if (usersCard) usersCard.style.display = isAdmin ? "" : "none";
+      const rightCol = document.getElementById("account-right-col");
+      if (rightCol) rightCol.style.display = isAdmin ? "flex" : "none";
+      const accGrid = document.getElementById("account-grid");
+      if (accGrid) accGrid.style.gridTemplateColumns = isAdmin ? "" : "minmax(0, 1fr)";
+      const accNavLabel = document.querySelector('.nav-item[data-tab="account"] span');
+      if (accNavLabel) accNavLabel.textContent = isAdmin ? "Tài khoản & Lịch sử" : "Lịch sử hội thoại";
 
       const logoutBtn = document.getElementById("btn-logout-main");
       if (logoutBtn) logoutBtn.style.display = currentUser ? "" : "none";
