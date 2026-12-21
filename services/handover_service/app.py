@@ -210,3 +210,34 @@ async def agent_reply(ticket_id: int, req: AgentReplyRequest):
     )
     await push_ws_event("agent_message", payload)
     return JSONResponse(status_code=200, content=payload)
+
+
+@app.post("/api/v1/handover/tickets/{ticket_id}/close")
+async def close_ticket(ticket_id: int, req: ClaimRequest):
+    closed = db.close_ticket_transaction(ticket_id)
+    if not closed:
+        return JSONResponse(status_code=400, content={"detail": f"Ca hỗ trợ #{ticket_id} không tồn tại hoặc đã kết thúc trước đó."})
+    agent_name = req.agent_name or closed.get("assigned_agent") or "Tư vấn viên"
+    closing_text = f"✅ Tư vấn viên ({agent_name}) đã kết thúc ca hỗ trợ #{ticket_id}. Nếu bạn còn câu hỏi khác, hãy tiếp tục nhắn tin nhé!"
+    msg = db.add_message(
+        session_id=closed["session_id"],
+        sender="agent",
+        sender_name=agent_name,
+        content=closing_text,
+        source="agent",
+        latency_ms=8.0,
+    )
+    closed["messages"] = db.get_session_messages(closed["session_id"])
+    fire_and_forget_event(
+        event_type="HANDOVER_RESOLVED",
+        actor=agent_name,
+        summary=f"Đã kết thúc ca hỗ trợ #{ticket_id} (RESOLVED)",
+        latency_ms=8.0,
+        status_code=200,
+    )
+    await push_ws_event("agent_message", {"ticket_id": ticket_id, "session_id": closed["session_id"], "message": msg})
+    await push_ws_event("handover_closed", closed)
+    return JSONResponse(
+        status_code=200,
+        content={"status_code": 200, "detail": f"Đã kết thúc ca hỗ trợ #{ticket_id}!", "ticket": closed},
+    )

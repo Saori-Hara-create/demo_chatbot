@@ -400,6 +400,24 @@ class SQLiteDatabase:
                 )
             return None
 
+    def close_ticket_transaction(self, ticket_id: int) -> Optional[Dict[str, Any]]:
+        """Kết thúc ca hỗ trợ (chuyển trạng thái từ ASSIGNED/PENDING sang RESOLVED)."""
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE handover_tickets
+                SET status = 'RESOLVED'
+                WHERE id = ? AND status IN ('ASSIGNED', 'PENDING')
+                """,
+                (ticket_id,),
+            )
+            conn.commit()
+            if cur.rowcount == 0:
+                return None
+            return dict(
+                conn.execute("SELECT * FROM handover_tickets WHERE id = ?", (ticket_id,)).fetchone()
+            )
+
     # --- Audit Logs ---
     def add_audit_log(
         self, event_type: str, actor: str, summary: str, latency_ms: float = 0.0, status_code: int = 200

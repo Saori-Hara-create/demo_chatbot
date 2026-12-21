@@ -1999,6 +1999,27 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
         }
         return jsonResp({ ok: true });
       }
+      m = u.match(/^\/api\/v1\/handover\/tickets\/(\d+)\/close$/);
+      if (m && method === "POST") {
+        const tid = Number(m[1]);
+        const t = state.tickets.find(x => x.id === tid);
+        if (!t || t.status === "RESOLVED") {
+          return jsonResp({ detail: `Ca hỗ trợ #${tid} không tồn tại hoặc đã kết thúc trước đó.` }, 400);
+        }
+        t.status = "RESOLVED";
+        const aname = body.agent_name || t.assigned_agent || "Tư vấn viên";
+        const msg = pushMessage(t.session_id, {
+          sender: "agent", sender_name: aname,
+          content: `✅ Tư vấn viên (${aname}) đã kết thúc ca hỗ trợ #${tid}. Nếu bạn còn câu hỏi khác, hãy tiếp tục nhắn tin nhé!`,
+          source: "agent", citations: []
+        });
+        addLog("HANDOVER_RESOLVED", aname, `Đã kết thúc ca hỗ trợ #${tid} (RESOLVED)`, 200);
+        if (typeof window.appendMessage === "function" && window.currentSession === t.session_id) {
+          window.appendMessage(msg);
+        }
+        return jsonResp({ status_code: 200, detail: `Đã kết thúc ca hỗ trợ #${tid}!`, ticket: t }, 200);
+      }
+
       if (u === "/api/v1/cms/documents" && method === "GET") {
         return jsonResp({ index_version: state.indexVersion, documents: [...state.documents].sort((a,b) => b.id - a.id) });
       }
@@ -2156,7 +2177,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       const ws = new WebSocket(`${proto}://${location.host}/ws`);
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
-        if (msg.event === "handover_new" || msg.event === "handover_claimed") {
+        if (msg.event === "handover_new" || msg.event === "handover_claimed" || msg.event === "handover_closed") {
           const r = currentUser ? currentUser.role : "guest";
           if (r === "agent" || r === "admin") loadTickets();
           if (r === "admin") loadMonitor();
@@ -2350,7 +2371,12 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
           `).join("") + "</div>";
         }
 
-        const actions = isPending ? `
+        const isResolved = t.status === "RESOLVED";
+        const actions = isResolved ? `
+          <div style="margin-top:10px;font-size:12.5px;color:var(--color-muted-foreground);font-style:italic;">
+            Ca hỗ trợ này đã được kết thúc và lưu trữ vào lịch sử đối soát.
+          </div>
+        ` : isPending ? `
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
             <button class="btn btn-danger btn-sm" type="button" onclick="simulateRace(${t.id})">Giả lập 2 TVV nhận ca cùng lúc (200 vs 409)</button>
             <button class="btn btn-success btn-sm" type="button" onclick="claimTicket(${t.id}, 'TVV Nguyễn Thị Lan')">TVV Lan nhận ca</button>
@@ -2360,6 +2386,7 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
           <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
             <input type="text" id="reply-${t.id}" class="input" style="flex:1;min-width:220px;" placeholder="Nhập câu trả lời từ ${escapeHtml(t.assigned_agent)} gửi thẳng về khung chat Thí sinh..." />
             <button class="btn btn-success btn-sm" type="button" onclick="sendAgentReply(${t.id}, '${escapeHtml(t.assigned_agent)}')">Gửi qua WebSocket</button>
+            <button class="btn btn-danger btn-sm" type="button" onclick="closeTicket(${t.id}, '${escapeHtml(t.assigned_agent)}')">Kết thúc ca</button>
             <button class="btn btn-outline btn-sm" type="button" onclick="claimTicket(${t.id}, 'TVV Khác (thử nhận trùng)')">Thử nhận trùng (409)</button>
           </div>
         `;
@@ -2373,9 +2400,11 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
                 <div style="font-size:12.5px;color:var(--color-muted-foreground);margin-top:2px;">Lý do: ${escapeHtml(t.trigger_reason)} • Lúc ${escapeHtml(t.created_at)}</div>
               </div>
               <div>
-                ${isPending
-                  ? '<span class="badge badge-red">Đang chờ nhận (PENDING)</span>'
-                  : `<span class="badge badge-green">Đã tiếp nhận: ${escapeHtml(t.assigned_agent)} (${escapeHtml(t.claimed_at)})</span>`}
+                ${isResolved
+                  ? `<span class="badge badge-blue">Đã kết thúc • ${escapeHtml(t.assigned_agent || 'Tư vấn viên')}</span>`
+                  : isPending
+                    ? '<span class="badge badge-red">Đang chờ nhận (PENDING)</span>'
+                    : `<span class="badge badge-green">Đã tiếp nhận: ${escapeHtml(t.assigned_agent)} (${escapeHtml(t.claimed_at)})</span>`}
               </div>
             </div>
             <div class="history-box">
@@ -2422,6 +2451,18 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
       });
       showToast("Đã gửi phản hồi trực tiếp sang khung chat Thí sinh qua WebSocket!", "success");
       loadTickets();
+    }
+
+    async function closeTicket(ticketId, agentName) {
+      const resp = await fetch(`/api/v1/handover/tickets/${ticketId}/close`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agent_name: agentName || "Tư vấn viên" })
+      });
+      const data = await resp.json();
+      showToast(data.detail || `Đã kết thúc ca #${ticketId}`, resp.ok ? "success" : "error");
+      loadTickets();
+      loadMonitor();
     }
 
     // TAB 3: KNOWLEDGE CMS
