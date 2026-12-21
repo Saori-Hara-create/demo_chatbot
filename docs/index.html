@@ -1017,7 +1017,7 @@
           </div>
         </div>
 
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div class="telemetry-strip" id="telemetry-strip" style="display:none;" aria-label="Thông số vận hành trực tiếp">
+        <div class="telemetry-strip" id="telemetry-strip" style="display:none;" aria-label="Thông số vận hành trực tiếp">
           <span class="metric-pill" id="pill-pods">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/></svg>
             <span>RAG: 3 | CMS: 2</span>
@@ -1035,7 +1035,6 @@
             <span>Ngưỡng: 0,6</span>
           </span>
         </div>
-        <button class="btn btn-primary btn-sm" id="topbar-login-btn" type="button" onclick="openAuthModal('login')">Đăng nhập</button></div>
       </header>
 
       <!-- MAIN WORKSPACE -->
@@ -2683,12 +2682,6 @@ Gợi ý nhanh: bấm 2 lần vào <strong>"Học phí tín chỉ"</strong> đ�
 
       const usersCard = document.getElementById("users-mgmt-card");
       if (usersCard) usersCard.style.display = isAdmin ? "" : "none";
-
-      const topLoginBtn = document.getElementById("topbar-login-btn");
-      if (topLoginBtn) {
-        topLoginBtn.textContent = currentUser ? `${currentUser.role_label} • Đổi tài khoản` : "Đăng nhập";
-        topLoginBtn.className = currentUser ? "btn btn-outline btn-sm" : "btn btn-primary btn-sm";
-      }
 
       const logoutBtn = document.getElementById("btn-logout-main");
       if (logoutBtn) logoutBtn.style.display = currentUser ? "" : "none";
