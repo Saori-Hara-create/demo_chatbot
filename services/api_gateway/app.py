@@ -181,7 +181,12 @@ async def serve_ui():
 
 @app.get("/health")
 async def health():
-    return {"service": "api_gateway", "port": 8000, "status": "UP", "database": "data/auth_users.db"}
+    return {
+        "service": "api_gateway",
+        "port": 8000,
+        "status": "UP",
+        "database": "PostgreSQL (schema: auth_svc)",
+    }
 
 
 @app.get("/api/v1/services/health")
@@ -192,15 +197,34 @@ async def cluster_health():
             key = meta["key"]
             url = SERVICE_URLS[key]
             if key == "api_gateway":
-                results.append({**meta, "url": url, "status": "UP"})
+                results.append(
+                    {
+                        **meta,
+                        "url": url,
+                        "status": "UP",
+                        "details": {"database": "PostgreSQL (schema: auth_svc)"},
+                    }
+                )
                 continue
+            details: Dict[str, Any] = {}
             try:
                 r = await client.get(f"{url}/health")
                 st = "UP" if r.status_code == 200 else f"DEGRADED ({r.status_code})"
+                if r.status_code == 200:
+                    data = r.json()
+                    details = {k: v for k, v in data.items() if k not in ("service", "port", "status")}
             except Exception:
                 st = "DOWN"
-            results.append({**meta, "url": url, "status": st})
-    return {"architecture": "Microservices (6 dịch vụ độc lập)", "services": results}
+            results.append({**meta, "url": url, "status": st, "details": details})
+    return {
+        "architecture": "Microservices (6 dịch vụ độc lập)",
+        "infrastructure": {
+            "postgresql": config.database_url,
+            "qdrant": config.qdrant_url,
+            "redis": config.redis_url,
+        },
+        "services": results,
+    }
 
 
 # =========================================================================
