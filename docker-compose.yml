@@ -1,5 +1,48 @@
 services:
-  # Microservice 1: Cổng API & Xác thực (Single Entry Point + Web UI + WebSocket)
+  # ==================== HẠ TẦNG LƯU TRỮ THẬT (CHƯƠNG 3) ====================
+  postgres:
+    image: postgres:16-alpine
+    container_name: ictu-postgres
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=ictu_chatbot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ictu_chatbot"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks:
+      - ictu-net
+
+  qdrant:
+    image: qdrant/qdrant:v1.21.0
+    container_name: ictu-qdrant
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - ictu-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: ictu-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks:
+      - ictu-net
+
+  # ==================== 6 MICROSERVICES NGHIỆP VỤ ĐỘC LẬP ====================
   api-gateway:
     build:
       context: .
@@ -8,21 +51,31 @@ services:
     ports:
       - "8000:8000"
     environment:
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/ictu_chatbot
+      - REDIS_URL=redis://redis:6379/0
       - RAG_ENGINE_URL=http://rag-engine:8001
       - LLM_GUARDRAIL_URL=http://llm-guardrail:8002
       - HANDOVER_SERVICE_URL=http://handover-service:8003
       - KNOWLEDGE_CMS_URL=http://knowledge-cms:8004
       - ANALYTICS_AUDIT_URL=http://analytics-audit:8005
     depends_on:
-      - rag-engine
-      - llm-guardrail
-      - handover-service
-      - knowledge-cms
-      - analytics-audit
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rag-engine:
+        condition: service_started
+      llm-guardrail:
+        condition: service_started
+      handover-service:
+        condition: service_started
+      knowledge-cms:
+        condition: service_started
+      analytics-audit:
+        condition: service_started
     networks:
       - ictu-net
 
-  # Microservice 2: Dịch vụ Tìm kiếm ngữ nghĩa RAG & Bộ nhớ đệm Redis Cache
   rag-engine:
     build:
       context: .
@@ -31,15 +84,21 @@ services:
     ports:
       - "8001:8001"
     environment:
+      - QDRANT_URL=http://qdrant:6333
+      - REDIS_URL=redis://redis:6379/0
       - API_GATEWAY_URL=http://api-gateway:8000
       - LLM_GUARDRAIL_URL=http://llm-guardrail:8002
       - HANDOVER_SERVICE_URL=http://handover-service:8003
       - KNOWLEDGE_CMS_URL=http://knowledge-cms:8004
       - ANALYTICS_AUDIT_URL=http://analytics-audit:8005
+    depends_on:
+      qdrant:
+        condition: service_started
+      redis:
+        condition: service_healthy
     networks:
       - ictu-net
 
-  # Microservice 3: Dịch vụ Kiểm duyệt & Sinh câu trả lời (Gemini 1.5 Flash + Fallback)
   llm-guardrail:
     build:
       context: .
@@ -53,7 +112,6 @@ services:
     networks:
       - ictu-net
 
-  # Microservice 4: Dịch vụ Chuyển tiếp Tư vấn viên & Khóa chống nhận trùng ca (200/409)
   handover-service:
     build:
       context: .
@@ -62,14 +120,18 @@ services:
     ports:
       - "8003:8003"
     environment:
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/ictu_chatbot
+      - REDIS_URL=redis://redis:6379/0
       - API_GATEWAY_URL=http://api-gateway:8000
       - ANALYTICS_AUDIT_URL=http://analytics-audit:8005
-    volumes:
-      - ./data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - ictu-net
 
-  # Microservice 5: Dịch vụ Quản trị Tri thức CMS (Tách rời khỏi lõi RAG)
   knowledge-cms:
     build:
       context: .
@@ -78,14 +140,15 @@ services:
     ports:
       - "8004:8004"
     environment:
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/ictu_chatbot
       - RAG_ENGINE_URL=http://rag-engine:8001
       - ANALYTICS_AUDIT_URL=http://analytics-audit:8005
-    volumes:
-      - ./data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       - ictu-net
 
-  # Microservice 6: Dịch vụ Thống kê, Giám sát HPA & Nhật ký Kiểm toán
   analytics-audit:
     build:
       context: .
@@ -94,12 +157,18 @@ services:
     ports:
       - "8005:8005"
     environment:
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/ictu_chatbot
       - RAG_ENGINE_URL=http://rag-engine:8001
       - KNOWLEDGE_CMS_URL=http://knowledge-cms:8004
-    volumes:
-      - ./data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       - ictu-net
+
+volumes:
+  pg_data:
+  qdrant_data:
 
 networks:
   ictu-net:

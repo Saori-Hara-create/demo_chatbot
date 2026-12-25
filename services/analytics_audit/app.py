@@ -16,13 +16,13 @@ from typing import Any, Dict, List
 import httpx
 from fastapi import FastAPI
 
-from data_access.sqlite_db import SQLiteDatabase
+from data_access.postgres_db import PostgresDatabase
 from shared_contracts.config import AppConfig
 from shared_contracts.schemas import AuditEventPayload, PeakSimRequest
 from shared_contracts.service_registry import SERVICE_URLS
 
 config = AppConfig()
-db = SQLiteDatabase(config.audit_db_path)
+db = PostgresDatabase(config.database_url, schema="audit_svc")
 
 app = FastAPI(
     title="Microservice 6: Analytics & Audit Service",
@@ -111,7 +111,7 @@ async def health():
         "service": "analytics_audit",
         "port": 8005,
         "status": "UP",
-        "database": "data/analytics_audit.db",
+        "database": "PostgreSQL (schema: audit_svc)",
     }
 
 

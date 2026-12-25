@@ -15,14 +15,14 @@ import time
 import httpx
 from fastapi import FastAPI, HTTPException
 
-from data_access.sqlite_db import SQLiteDatabase
+from data_access.postgres_db import PostgresDatabase
 from shared_contracts.config import AppConfig
 from shared_contracts.event_bus import fire_and_forget_event
 from shared_contracts.schemas import PublishDocRequest
 from shared_contracts.service_registry import SERVICE_URLS
 
 config = AppConfig()
-db = SQLiteDatabase(config.cms_db_path)
+db = PostgresDatabase(config.database_url, schema="cms_svc", seed_docs=True)
 
 app = FastAPI(
     title="Microservice 5: Knowledge Management CMS",
@@ -37,7 +37,7 @@ async def health():
         "service": "knowledge_cms",
         "port": 8004,
         "status": "UP",
-        "database": "data/cms_service.db",
+        "database": "PostgreSQL (schema: cms_svc)",
         "active_documents": len(db.list_documents(only_active=True)),
     }
 

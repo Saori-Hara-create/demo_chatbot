@@ -22,16 +22,16 @@ import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from data_access.cache_lock import RedisSimulator
-from data_access.vector_store import VectorStoreSimulator
+from data_access.qdrant_store import QdrantVectorStore
+from data_access.redis_store import RedisStore
 from shared_contracts.config import AppConfig
 from shared_contracts.event_bus import fire_and_forget_event, push_ws_event
 from shared_contracts.schemas import ChatQueryRequest
 from shared_contracts.service_registry import SERVICE_URLS
 
 config = AppConfig()
-redis_cache = RedisSimulator(default_ttl=config.cache_ttl_seconds)
-vector_store = VectorStoreSimulator()
+redis_cache = RedisStore(redis_url=config.redis_url, default_ttl=config.cache_ttl_seconds)
+vector_store = QdrantVectorStore(qdrant_url=config.qdrant_url)
 
 app = FastAPI(
     title="Microservice 2: RAG Search & Vector Engine",
@@ -73,6 +73,8 @@ async def health():
         "service": "rag_engine",
         "port": 8001,
         "status": "UP",
+        "vector_store": f"Qdrant ({config.qdrant_url})",
+        "redis": config.redis_url,
         "index_version": vector_store.index_version,
         "cache": redis_cache.stats(),
     }

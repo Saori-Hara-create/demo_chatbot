@@ -1,5 +1,6 @@
 """
 Shared Contracts — Cấu hình ngoài (.env) theo nguyên tắc Defer Binding cho 6 Microservices.
+Kết nối trực tiếp tới 3 hạ tầng lưu trữ thật: PostgreSQL 16, Qdrant Vector DB và Redis Server.
 """
 import os
 
@@ -29,13 +30,13 @@ class AppConfig:
         self.handover_lock_ttl_seconds = int(os.getenv("HANDOVER_LOCK_TTL_SECONDS", "15"))
         self.gemini_api_key = os.getenv("GEMINI_API_KEY", "")
 
-        # Database per Service (mỗi Microservice sở hữu kho dữ liệu độc lập riêng)
-        self.data_dir = os.path.join(BASE_DIR, "data")
-        os.makedirs(self.data_dir, exist_ok=True)
-        self.auth_db_path = os.path.join(self.data_dir, "auth_users.db")
-        self.cms_db_path = os.path.join(self.data_dir, "cms_service.db")
-        self.handover_db_path = os.path.join(self.data_dir, "handover_service.db")
-        self.audit_db_path = os.path.join(self.data_dir, "analytics_audit.db")
+        # Kết nối 3 hạ tầng thật (khớp 100% thiết kế Chương 3)
+        self.database_url = os.getenv(
+            "DATABASE_URL",
+            "postgresql://postgres@127.0.0.1:5432/ictu_chatbot",
+        )
+        self.qdrant_url = os.getenv("QDRANT_URL", "http://127.0.0.1:6333")
+        self.redis_url = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
 
     def to_dict(self):
         return {
@@ -44,5 +45,8 @@ class AppConfig:
             "active_admission_year": self.active_admission_year,
             "rate_limit_per_min": self.rate_limit_per_min,
             "handover_lock_ttl_seconds": self.handover_lock_ttl_seconds,
+            "database_engine": "PostgreSQL 16 (Database-per-Service Schemas)",
+            "vector_engine": "Qdrant Vector Database",
+            "cache_engine": "Redis Server",
             "llm_mode": "Google Gemini 1.5 Flash" if self.gemini_api_key else "Chế độ Guardrail Offline (Trả trích dẫn quy chế)",
         }

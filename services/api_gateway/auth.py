@@ -1,16 +1,17 @@
 """
-Microservice 1 (API Gateway & Auth) — Quản lý Tài khoản (bảng users), Xác thực JWT (HMAC-SHA256) & Phân quyền RBAC.
-Đáp ứng đầy đủ FR-06: 4 vai trò (student, agent, ba, admin) với kho dữ liệu độc lập data/auth_users.db.
+Microservice 1 (API Gateway & Auth) — Quản lý Tài khoản (PostgreSQL schema auth_svc.users),
+Xác thực JWT (HMAC-SHA256) & Phân quyền RBAC 4 vai trò (student, agent, ba, admin).
 """
 import base64
 import hashlib
 import hmac
 import json
 import os
-import sqlite3
-import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
+
+import psycopg
+from psycopg.rows import dict_row
 
 JWT_SECRET = os.getenv("JWT_SECRET", "ictu-admission-chatbot-jwt-secret-2026")
 JWT_TTL_SECONDS = 8 * 3600
@@ -77,34 +78,39 @@ def verify_jwt(token: str) -> Optional[Dict[str, Any]]:
 
 
 class AuthDatabase:
-    def __init__(self, db_path: str):
-        os.makedirs(os.path.dirname(db_path), exist_ok=True)
-        self.db_path = db_path
-        self._lock = threading.Lock()
+    def __init__(self, dsn: str, schema: str = "auth_svc"):
+        self.dsn = dsn
+        self.schema = schema
         self._init_schema()
         self._seed_defaults()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
+    def _connect(self) -> psycopg.Connection:
+        conn = psycopg.connect(self.dsn, row_factory=dict_row)
+        with conn.cursor() as cur:
+            cur.execute(f"SET search_path TO {self.schema}, public")
         return conn
 
     def _init_schema(self):
-        with self._lock, self._connect() as conn:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS users (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    username TEXT UNIQUE NOT NULL,
-                    password_hash TEXT NOT NULL,
-                    full_name TEXT NOT NULL,
-                    role TEXT NOT NULL,
-                    is_active INTEGER NOT NULL DEFAULT 1,
-                    created_at TEXT NOT NULL,
-                    last_login_at TEXT DEFAULT NULL
+        with psycopg.connect(self.dsn, autocommit=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute(f"CREATE SCHEMA IF NOT EXISTS {self.schema}")
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS users (
+                        id SERIAL PRIMARY KEY,
+                        username TEXT UNIQUE NOT NULL,
+                        password_hash TEXT NOT NULL,
+                        full_name TEXT NOT NULL,
+                        role TEXT NOT NULL,
+                        is_active INTEGER NOT NULL DEFAULT 1,
+                        created_at TEXT NOT NULL,
+                        last_login_at TEXT DEFAULT NULL
+                    )
+                    """
                 )
-                """
-            )
+            conn.commit()
 
     def _seed_defaults(self):
         defaults = [
@@ -114,14 +120,18 @@ class AuthDatabase:
             ("admin", "123456", "Quản trị viên Hệ thống ICTU", "admin"),
         ]
         now = time.strftime("%Y-%m-%d %H:%M:%S")
-        with self._lock, self._connect() as conn:
-            for uname, pwd, fname, role in defaults:
-                exists = conn.execute("SELECT id FROM users WHERE username = ?", (uname,)).fetchone()
-                if not exists:
-                    conn.execute(
-                        "INSERT INTO users (username, password_hash, full_name, role, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)",
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                for uname, pwd, fname, role in defaults:
+                    cur.execute(
+                        """
+                        INSERT INTO users (username, password_hash, full_name, role, is_active, created_at)
+                        VALUES (%s, %s, %s, %s, 1, %s)
+                        ON CONFLICT (username) DO NOTHING
+                        """,
                         (uname, hash_password(pwd), fname, role, now),
                     )
+            conn.commit()
 
     def _public_user(self, row) -> Dict[str, Any]:
         d = dict(row)
@@ -131,50 +141,72 @@ class AuthDatabase:
         return d
 
     def authenticate(self, username: str, password: str) -> Tuple[Optional[Dict[str, Any]], str]:
-        with self._lock, self._connect() as conn:
-            row = conn.execute("SELECT * FROM users WHERE username = ?", (username.strip().lower(),)).fetchone()
-            if not row or row["password_hash"] != hash_password(password):
-                return None, "Tên đăng nhập hoặc mật khẩu không chính xác."
-            if not row["is_active"]:
-                return None, "Tài khoản này đang bị tạm khóa bởi Quản trị viên."
-            now = time.strftime("%Y-%m-%d %H:%M:%S")
-            conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (now, row["id"]))
-            updated = conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT * FROM users WHERE username = %s", (username.strip().lower(),))
+                row = cur.fetchone()
+                if not row or row["password_hash"] != hash_password(password):
+                    return None, "Tên đăng nhập hoặc mật khẩu không chính xác."
+                if not row["is_active"]:
+                    return None, "Tài khoản này đang bị tạm khóa bởi Quản trị viên."
+                now = time.strftime("%Y-%m-%d %H:%M:%S")
+                cur.execute(
+                    "UPDATE users SET last_login_at = %s WHERE id = %s RETURNING *",
+                    (now, row["id"]),
+                )
+                updated = cur.fetchone()
+            conn.commit()
             return self._public_user(updated), ""
 
     def get_user_by_id(self, user_id: int) -> Optional[Dict[str, Any]]:
-        with self._lock, self._connect() as conn:
-            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-            return self._public_user(row) if row else None
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT * FROM users WHERE id = %s", (user_id,))
+                row = cur.fetchone()
+                return self._public_user(row) if row else None
 
     def list_users(self) -> List[Dict[str, Any]]:
-        with self._lock, self._connect() as conn:
-            rows = conn.execute("SELECT * FROM users ORDER BY id ASC").fetchall()
-            return [self._public_user(r) for r in rows]
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT * FROM users ORDER BY id ASC")
+                return [self._public_user(r) for r in cur.fetchall()]
 
     def create_user(self, username: str, password: str, full_name: str, role: str) -> Tuple[Optional[Dict[str, Any]], str]:
         uname = username.strip().lower()
         if role not in ROLE_LABELS:
             return None, "Vai trò không hợp lệ."
         now = time.strftime("%Y-%m-%d %H:%M:%S")
-        with self._lock, self._connect() as conn:
-            if conn.execute("SELECT id FROM users WHERE username = ?", (uname,)).fetchone():
-                return None, f"Tên đăng nhập '{uname}' đã tồn tại."
-            cur = conn.execute(
-                "INSERT INTO users (username, password_hash, full_name, role, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)",
-                (uname, hash_password(password), full_name.strip(), role, now),
-            )
-            row = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM users WHERE username = %s", (uname,))
+                if cur.fetchone():
+                    return None, f"Tên đăng nhập '{uname}' đã tồn tại."
+                cur.execute(
+                    """
+                    INSERT INTO users (username, password_hash, full_name, role, is_active, created_at)
+                    VALUES (%s, %s, %s, %s, 1, %s)
+                    RETURNING *
+                    """,
+                    (uname, hash_password(password), full_name.strip(), role, now),
+                )
+                row = cur.fetchone()
+            conn.commit()
             return self._public_user(row), ""
 
     def toggle_user(self, user_id: int) -> Tuple[Optional[Dict[str, Any]], str]:
-        with self._lock, self._connect() as conn:
-            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-            if not row:
-                return None, "Không tìm thấy tài khoản."
-            if row["username"] == "admin":
-                return None, "Không thể khóa tài khoản Quản trị hệ thống mặc định."
-            new_st = 0 if row["is_active"] else 1
-            conn.execute("UPDATE users SET is_active = ? WHERE id = ?", (new_st, user_id))
-            updated = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT * FROM users WHERE id = %s", (user_id,))
+                row = cur.fetchone()
+                if not row:
+                    return None, "Không tìm thấy tài khoản."
+                if row["username"] == "admin":
+                    return None, "Không thể khóa tài khoản Quản trị hệ thống mặc định."
+                new_st = 0 if row["is_active"] else 1
+                cur.execute(
+                    "UPDATE users SET is_active = %s WHERE id = %s RETURNING *",
+                    (new_st, user_id),
+                )
+                updated = cur.fetchone()
+            conn.commit()
             return self._public_user(updated), ""

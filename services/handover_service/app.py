@@ -18,8 +18,8 @@ from typing import Any, Dict, Tuple
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
-from data_access.cache_lock import RedisSimulator
-from data_access.sqlite_db import SQLiteDatabase
+from data_access.postgres_db import PostgresDatabase
+from data_access.redis_store import RedisStore
 from shared_contracts.config import AppConfig
 from shared_contracts.event_bus import fire_and_forget_event, push_ws_event
 from shared_contracts.schemas import (
@@ -30,8 +30,8 @@ from shared_contracts.schemas import (
 )
 
 config = AppConfig()
-db = SQLiteDatabase(config.handover_db_path)
-redis_lock = RedisSimulator(default_ttl=config.handover_lock_ttl_seconds)
+db = PostgresDatabase(config.database_url, schema="handover_svc")
+redis_lock = RedisStore(redis_url=config.redis_url, default_ttl=config.handover_lock_ttl_seconds)
 
 app = FastAPI(
     title="Microservice 4: Handover & Routing Service",
@@ -46,7 +46,8 @@ async def health():
         "service": "handover_service",
         "port": 8003,
         "status": "UP",
-        "database": "data/handover_service.db",
+        "database": "PostgreSQL (schema: handover_svc)",
+        "redis_lock": config.redis_url,
     }
 
 

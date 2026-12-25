@@ -38,7 +38,7 @@ from shared_contracts.schemas import WSBroadcastPayload
 from shared_contracts.service_registry import SERVICE_META, SERVICE_URLS
 
 config = AppConfig()
-auth_db = AuthDatabase(config.auth_db_path)
+auth_db = AuthDatabase(config.database_url, schema="auth_svc")
 ws_hub = WebSocketHub()
 _rate_buckets: Dict[str, deque] = defaultdict(deque)
 

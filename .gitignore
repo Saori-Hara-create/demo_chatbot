@@ -5,7 +5,9 @@ __pycache__/
 *.db
 *.sqlite
 *.sqlite3
-data/*.db
+data/
+infra_bin/
+infra_data/
 .env
 .DS_Store
 Thumbs.db
